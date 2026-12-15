@@ -245,8 +245,8 @@ const T = {
   imageLarge: { en: 'Image is larger than 1.5 MB. Choose a smaller file.', ar: 'الصورة أكبر من ١.٥ ميجابايت. اختر ملفًا أصغر.' },
 
   codeHint: {
-    en: 'These files are generated from your design. Edit freely, then Save to persist and run them in the preview. Export any file on its own, or reset to the generated starter.',
-    ar: 'الملفات دي بتتولّد من تصميمك. عدّلها براحتك، واضغط «حفظ ملفات الكود» ليتم حفظها وتشغيلها في المعاينة فورًا. تقدر تصدّر أي ملف لوحده أو ترجع للكود الأصلي بـ«استعادة البداية».',
+    en: 'These React (JSX), JavaScript, HTML5, and CSS files are generated from your design. Edit freely, then Save to persist and run them in the preview. Export any file on its own, or reset to the generated starter.',
+    ar: 'ملفات React (JSX) و JavaScript و HTML5 و CSS دي بتتولّد من تصميمك. عدّلها براحتك، واضغط «حفظ ملفات الكود» ليتم حفظها وتشغيلها في المعاينة فورًا. تقدر تصدّر أي ملف لوحده أو ترجع للكود الأصلي بـ«استعادة البداية».',
   },
   copyCode: { en: 'Copy code', ar: 'نسخ الكود' },
   copiedCode: { en: 'Copied', ar: 'تم النسخ' },
@@ -259,14 +259,19 @@ const T = {
   savedRun: { en: 'Saved & running', ar: 'تم الحفظ والتشغيل' },
   resetStarter: { en: 'Reset to default', ar: 'استعادة البداية' },
   codePreview: { en: 'Code preview', ar: 'معاينة الكود' },
-  htmlLabel: { en: 'HTML', ar: 'HTML' },
+  htmlLabel: { en: 'HTML5', ar: 'HTML5' },
   cssLabel: { en: 'CSS', ar: 'CSS' },
   jsLabel: { en: 'JavaScript', ar: 'JavaScript' },
+  jsxLabel: { en: 'React (JSX)', ar: 'React (JSX)' },
+  jsxNote: {
+    en: 'App.jsx is the React (JSX) source of this page for download and export. The live preview runs index.html, style.css, and script.js.',
+    ar: 'ملف App.jsx هو مصدر الصفحة بـ React (JSX) للتحميل والتصدير. المعاينة الحية بتشغّل index.html و style.css و script.js.',
+  },
   codeExample: { en: 'Example code', ar: 'كود مثال تجريبي' },
   codeSite: { en: 'My site code', ar: 'كود موقعي' },
   exampleHint: {
-    en: 'Ready-made sample in HTML and CSS, completely separate from your site. Nothing you edit here changes the website. Use “Download sample code” for a clean standalone ZIP.',
-    ar: 'مثال جاهز ومنسّق بـ HTML و CSS، منفصل تمامًا عن ملفات موقعك. أي تعديل هنا ما يغيّر الموقع، وزر «تحميل كود المثال المستقل» ينزّل نسخة ZIP منفصلة وجاهزة.',
+    en: 'Ready-made sample in HTML5 and CSS, completely separate from your site. Nothing you edit here changes the website. Use “Download sample code” for a clean standalone ZIP.',
+    ar: 'مثال جاهز ومنسّق بـ HTML5 و CSS، منفصل تمامًا عن ملفات موقعك. أي تعديل هنا ما يغيّر الموقع، وزر «تحميل كود المثال المستقل» ينزّل نسخة ZIP منفصلة وجاهزة.',
   },
   exampleBarHint: {
     en: 'The exported example HTML includes its styles, so it opens on its own.',
@@ -278,8 +283,8 @@ const T = {
   downloadExampleBundle: { en: 'Download sample code', ar: 'تحميل كود المثال المستقل' },
   sampleDownloaded: { en: 'Sample downloaded', ar: 'تم تحميل المثال' },
   standaloneHint: {
-    en: 'The exported HTML carries its CSS, JS, and images inside, so it opens on any device exactly like the preview.',
-    ar: 'ملف HTML المصدّر بيضمّ الستايل والسكريبت والصور جوّاه، فيفتح على أي جهاز بنفس شكل المعاينة بالظبط.',
+    en: 'The exported HTML5 carries its CSS, JavaScript, and images inside, so it opens on any device exactly like the preview.',
+    ar: 'ملف HTML5 المصدّر بيضمّ الستايل والجافاسكريبت والصور جوّاه، فيفتح على أي جهاز بنفس شكل المعاينة بالظبط.',
   },
   codeLoading: { en: 'Loading smart editor…', ar: 'جارٍ تحميل المحرر الذكي…' },
   editorTip: {
@@ -301,8 +306,10 @@ const T = {
     en: 'Saved separately from the website files. Editing them never changes the website.',
     ar: 'محفوظة بشكل منفصل عن ملفات الموقع. تعديلها لا يغيّر الموقع.',
   },
-  exportNote: { en: 'website/index.html is fully standalone with inline CSS, JS, and images; open it directly without a server or internet.', ar: 'ملف website/index.html مستقل بالكامل وبيضم الستايل والسكريبت والصور جوّاه؛ افتحه مباشرة بدون سيرفر أو إنترنت.' },
+  exportNote: { en: 'website/index.html is fully standalone with inline CSS, JavaScript, and images; open it directly without a server or internet.', ar: 'ملف website/index.html مستقل بالكامل وبيضم الستايل والجافاسكريبت والصور جوّاه؛ افتحه مباشرة بدون سيرفر أو إنترنت.' },
 
+  undo: { en: 'Undo', ar: 'تراجع' },
+  undoHint: { en: 'Undo the last change (Ctrl+Z)', ar: 'تراجع عن آخر خطوة (Ctrl+Z)' },
   created: { en: 'Project created.', ar: 'تم إنشاء المشروع.' },
   savedToast: { en: 'Project saved.', ar: 'تم حفظ المشروع.' },
   deletedToast: { en: 'Project deleted.', ar: 'تم حذف المشروع.' },

@@ -29,6 +29,17 @@ monaco.editor.defineTheme('planora-code', {
 // Use the bundled Monaco instead of the CDN loader, so the editor also works offline.
 loader.config({ monaco });
 
+// Let the JavaScript mode parse React JSX in App.jsx without red markers.
+monaco.typescript.javascriptDefaults.setCompilerOptions({
+  jsx: monaco.typescript.JsxEmit.React,
+  allowJs: true,
+  allowNonTsExtensions: true,
+});
+monaco.typescript.javascriptDefaults.addExtraLib(
+  "declare module 'react' { const React: any; export default React; export function useState<T>(initial: T): [T, (value: T) => void]; }",
+  'planora-react-module.d.ts',
+);
+
 const HTML_TAGS = [
   'div', 'section', 'header', 'main', 'footer', 'nav', 'article', 'aside', 'figure', 'figcaption',
   'h1', 'h2', 'h3', 'h4', 'p', 'a', 'span', 'strong', 'em', 'small', 'ul', 'ol', 'li',

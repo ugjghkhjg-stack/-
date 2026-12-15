@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import Editor from '@monaco-editor/react';
 import * as db from './db';
 import { DEMO_STEPS, FEATURES, FUTURE_STUDIOS, tr, type StrKey } from './i18n';
@@ -20,6 +20,7 @@ import {
   extractImageSizesFromCode,
   extractThemeFromCode,
   galleryFileName,
+  htmlToJsxComponent,
   imageFileName,
   layoutsForProject,
   matchingLayout,
@@ -47,8 +48,27 @@ import type {
 const LOGO = '/files_12760925-2026-12-04T19-47-30-072Z-download.webp';
 const MARK = '/brand-mark.png';
 const MAX_IMAGE = 1.5 * 1024 * 1024;
-const CODE_FILE_NAMES = { html: 'index.html', css: 'style.css', js: 'script.js' } as const;
-const CODE_FILE_TYPES = { html: 'text/html', css: 'text/css', js: 'text/javascript' } as const;
+const CODE_FILE_NAMES = { html: 'index.html', css: 'style.css', js: 'script.js', jsx: 'App.jsx' } as const;
+const CODE_FILE_TYPES = {
+  html: 'text/html',
+  css: 'text/css',
+  js: 'text/javascript',
+  jsx: 'text/jsx',
+} as const;
+const TECH_STACK = ['React (JSX)', 'JavaScript', 'HTML5', 'CSS'] as const;
+type CodeFileKey = keyof typeof CODE_FILE_NAMES;
+
+function TechStack({ className = '' }: { className?: string }) {
+  return (
+    <div className={`tech-stack ${className}`.trim()} aria-label="Tech stack">
+      {TECH_STACK.map((item) => (
+        <span className="tech-pill" key={item} dir="ltr">
+          {item}
+        </span>
+      ))}
+    </div>
+  );
+}
 
 function buildCodeDoc(files: CodeFiles, assets: Record<string, string>): string {
   let doc = files.html;
@@ -366,6 +386,7 @@ function Landing({ lang, onStart, onLogin }: { lang: Lang; onStart: () => void; 
           <span className="p-eyebrow">{tr('landingEyebrow', lang)}</span>
           <h1>{tr('landingTitle', lang)}</h1>
           <p>{tr('landingBody', lang)}</p>
+          <TechStack className="landing-stack" />
           <div className="proto-hero-actions">
             <button className="p-btn primary" type="button" onClick={onStart}>
               {tr('landingCta', lang)}
@@ -778,6 +799,25 @@ function Dashboard({
   );
 }
 
+const HISTORY_LIMIT = 20;
+const HISTORY_COALESCE_MS = 900;
+
+function isTypingTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable) return true;
+  return Boolean(target.closest('input, textarea, [contenteditable="true"], .monaco-editor'));
+}
+
+function sameSnapshotData(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (a === undefined || b === undefined) return false;
+  try {
+    return JSON.stringify(a) === JSON.stringify(b);
+  } catch {
+    return false;
+  }
+}
+
 function Workspace({
   lang,
   project,
@@ -795,6 +835,12 @@ function Workspace({
   const [tab, setTab] = useState<'overview' | 'website' | 'code' | 'export'>('overview');
   const [status, setStatus] = useState<'saved' | 'saving' | 'error'>('saved');
   const skipFirst = useRef(true);
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const historyRef = useRef<Project[]>([]);
+  const [historySize, setHistorySize] = useState(0);
+  const [undoTick, setUndoTick] = useState(0);
+  const lastEditRef = useRef<{ key: string; at: number } | null>(null);
 
   useEffect(() => {
     if (skipFirst.current) {
@@ -811,8 +857,58 @@ function Workspace({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft]);
 
-  const update = (patch: Partial<Project>): void => setDraft((prev) => ({ ...prev, ...patch }));
-  const replace = (next: Project): void => setDraft(next);
+  const update = (patch: Partial<Project>, coalesceKey?: string): void => {
+    const prev = draftRef.current;
+    const next = { ...prev, ...patch };
+    if ((Object.keys(patch) as (keyof Project)[]).every((key) => patch[key] === prev[key])) return;
+    const stack = historyRef.current;
+    const now = Date.now();
+    const last = lastEditRef.current;
+    if (coalesceKey && last && last.key === coalesceKey && now - last.at < HISTORY_COALESCE_MS && stack.length) {
+      lastEditRef.current = { key: coalesceKey, at: now };
+    } else {
+      stack.push(prev);
+      if (stack.length > HISTORY_LIMIT) stack.splice(0, stack.length - HISTORY_LIMIT);
+      setHistorySize(stack.length);
+      lastEditRef.current = coalesceKey ? { key: coalesceKey, at: now } : null;
+    }
+    draftRef.current = next;
+    setDraft(next);
+  };
+  const replace = (next: Project): void => {
+    const prev = draftRef.current;
+    if (next === prev) return;
+    const stack = historyRef.current;
+    stack.push(prev);
+    if (stack.length > HISTORY_LIMIT) stack.splice(0, stack.length - HISTORY_LIMIT);
+    setHistorySize(stack.length);
+    lastEditRef.current = null;
+    draftRef.current = next;
+    setDraft(next);
+  };
+  const undo = useCallback((): boolean => {
+    const stack = historyRef.current;
+    const previous = stack.pop();
+    if (!previous) return false;
+    setHistorySize(stack.length);
+    lastEditRef.current = null;
+    draftRef.current = previous;
+    setDraft(previous);
+    setUndoTick((value) => value + 1);
+    return true;
+  }, []);
+
+  useEffect(() => {
+    if (tab !== 'website' && tab !== 'overview') return;
+    function onUndoKey(event: KeyboardEvent): void {
+      if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey) return;
+      if (event.key !== 'z' && event.key !== 'Z') return;
+      if (isTypingTarget(event.target)) return;
+      if (undo()) event.preventDefault();
+    }
+    window.addEventListener('keydown', onUndoKey);
+    return () => window.removeEventListener('keydown', onUndoKey);
+  }, [tab, undo]);
 
   function saveNow(): boolean {
     const ok = db.saveProject(draft);
@@ -897,7 +993,17 @@ function Workspace({
       {tab === 'overview' && (
         <OverviewTab lang={lang} draft={draft} update={update} replace={replace} onOpenStudio={() => setTab('website')} />
       )}
-      {tab === 'website' && <WebsiteTab lang={lang} draft={draft} update={update} onToast={onToast} />}
+      {tab === 'website' && (
+        <WebsiteTab
+          lang={lang}
+          draft={draft}
+          update={update}
+          onToast={onToast}
+          canUndo={historySize > 0}
+          onUndo={undo}
+          undoTick={undoTick}
+        />
+      )}
       {tab === 'code' && <CodeTab lang={lang} draft={draft} update={update} />}
       {tab === 'export' && <ExportTab lang={lang} draft={draft} onExport={handleExport} />}
       <HealthPanel lang={lang} draft={draft} />
@@ -914,7 +1020,7 @@ function OverviewTab({
 }: {
   lang: Lang;
   draft: Project;
-  update: (patch: Partial<Project>) => void;
+  update: (patch: Partial<Project>, coalesceKey?: string) => void;
   replace: (project: Project) => void;
   onOpenStudio: () => void;
 }) {
@@ -952,11 +1058,11 @@ function OverviewTab({
     setShowAllLayouts(false);
   }
 
-  function updateDNA(patch: Partial<Project['dna']>): void {
+  function updateDNA(patch: Partial<Project['dna']>, coalesceKey?: string): void {
     const nextDNA = { ...dna, ...patch };
     const patchProject: Partial<Project> = { dna: nextDNA };
     if (patch.projectName !== undefined) patchProject.name = nextDNA.projectName;
-    update(patchProject);
+    update(patchProject, coalesceKey);
   }
 
   function toggleSection(id: string): void {
@@ -975,11 +1081,11 @@ function OverviewTab({
   }
 
   function addCustomSection(): void {
-    const title = customTitle.trim();
-    if (!title) return;
+    const title = customTitle;
+    if (!title.trim()) return;
     const id = `custom-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
     update({
-      customSections: [...custom, { id, title, body: customBody.trim() }],
+      customSections: [...custom, { id, title, body: customBody }],
       wireframe: [...draft.wireframe, id],
     });
     setCustomTitle('');
@@ -1015,7 +1121,7 @@ function OverviewTab({
             className="ws-textarea"
             rows={5}
             value={draft.description}
-            onChange={(event) => update({ description: event.target.value })}
+            onChange={(event) => update({ description: event.target.value }, 'overview.description')}
             placeholder={tr('projectDescriptionPh', lang)}
             dir="auto"
           />
@@ -1064,31 +1170,31 @@ function OverviewTab({
           <div className="dna-form">
             <label>
               <span>{tr('fieldName', lang)}</span>
-              <input dir="auto" value={dna.projectName} onChange={(event) => updateDNA({ projectName: event.target.value })} />
+              <input dir="auto" value={dna.projectName} onChange={(event) => updateDNA({ projectName: event.target.value }, 'dna.projectName')} />
             </label>
             <label>
               <span>{tr('fieldField', lang)}</span>
-              <input dir="auto" value={dna.field} onChange={(event) => updateDNA({ field: event.target.value })} placeholder={tr('fieldFieldPh', lang)} />
+              <input dir="auto" value={dna.field} onChange={(event) => updateDNA({ field: event.target.value }, 'dna.field')} placeholder={tr('fieldFieldPh', lang)} />
             </label>
             <label>
               <span>{tr('fieldAudience', lang)}</span>
-              <input dir="auto" value={dna.audience} onChange={(event) => updateDNA({ audience: event.target.value })} placeholder={tr('fieldAudiencePh', lang)} />
+              <input dir="auto" value={dna.audience} onChange={(event) => updateDNA({ audience: event.target.value }, 'dna.audience')} placeholder={tr('fieldAudiencePh', lang)} />
             </label>
             <label>
               <span>{tr('fieldGoal', lang)}</span>
-              <input dir="auto" value={dna.goal} onChange={(event) => updateDNA({ goal: event.target.value })} placeholder={tr('fieldGoalPh', lang)} />
+              <input dir="auto" value={dna.goal} onChange={(event) => updateDNA({ goal: event.target.value }, 'dna.goal')} placeholder={tr('fieldGoalPh', lang)} />
             </label>
             <label className="color-field">
               <span>{tr('fieldPrimary', lang)}</span>
               <span className="color-pair">
-                <input type="color" value={dna.primaryColor} onChange={(event) => updateDNA({ primaryColor: event.target.value })} />
+                <input type="color" value={dna.primaryColor} onChange={(event) => updateDNA({ primaryColor: event.target.value }, 'dna.primaryColor')} />
                 <code>{dna.primaryColor}</code>
               </span>
             </label>
             <label className="color-field">
               <span>{tr('fieldAccent', lang)}</span>
               <span className="color-pair">
-                <input type="color" value={dna.accentColor} onChange={(event) => updateDNA({ accentColor: event.target.value })} />
+                <input type="color" value={dna.accentColor} onChange={(event) => updateDNA({ accentColor: event.target.value }, 'dna.accentColor')} />
                 <code>{dna.accentColor}</code>
               </span>
             </label>
@@ -1581,36 +1687,168 @@ function trialImageUrl(project: Project, offset: number): string {
   return pool[Math.abs(offset) % pool.length];
 }
 
+const ADD_MENU_ITEMS = [
+  { act: 'image', ar: 'صورة جديدة (تجريبية)', fr: 'Nouvelle image (exemple)', en: 'New image (sample)' },
+  { act: 'upload', ar: 'رفع صورة من الجهاز', fr: 'Téléverser une image', en: 'Upload image' },
+  { act: 'heading', ar: 'عنوان جديد', fr: 'Nouveau titre', en: 'New heading' },
+  { act: 'paragraph', ar: 'نص / باراغراف', fr: 'Texte / paragraphe', en: 'Text / paragraph' },
+  { act: 'button', ar: 'زر جديد', fr: 'Nouveau bouton', en: 'New button' },
+] as const;
+
+type AddAction = (typeof ADD_MENU_ITEMS)[number]['act'];
+
 function WebsiteTab({
   lang,
   draft,
   update,
   onToast,
+  canUndo,
+  onUndo,
+  undoTick,
 }: {
   lang: Lang;
   draft: Project;
-  update: (patch: Partial<Project>) => void;
+  update: (patch: Partial<Project>, coalesceKey?: string) => void;
   onToast: (message: string) => void;
+  canUndo: boolean;
+  onUndo: () => void;
+  undoTick: number;
 }) {
   const [device, setDevice] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
   const [mobilePane, setMobilePane] = useState<'preview' | 'editor'>('preview');
+  const [addOpen, setAddOpen] = useState(false);
+  const addWrapRef = useRef<HTMLDivElement | null>(null);
+  const addFileRef = useRef<HTMLInputElement | null>(null);
   const [checks, setChecks] = useState<CheckResult[] | null>(null);
   const preview = useMemo(() => renderSite(draft, 'preview').html, [draft]);
+  const [frameDoc, setFrameDoc] = useState(preview);
+  const [frameKey, setFrameKey] = useState(0);
+  const lastUndoTick = useRef(undoTick);
+  const livePendingPreviews = useRef<Set<string>>(new Set());
   const previewFrame = useRef<HTMLIFrameElement | null>(null);
-  const pendingScroll = useRef<{ x: number; y: number } | null>(null);
-  const pendingSelectImage = useRef<string | null>(null);
-  const pendingSelectFree = useRef<{ id: string; edit: boolean } | null>(null);
+  const previewCardRef = useRef<HTMLElement | null>(null);
+  const previewScroll = useRef({ x: 0, y: 0 });
+  const pendingPreviewScroll = useRef<{ x: number; y: number; cardTop: number; pageX: number; pageY: number } | null>(null);
   const site = draft.site;
   const texts = site.texts[site.lang];
   const latest = useRef({ site, update, lang, draft });
   latest.current = { site, update, lang, draft };
-  useEffect(() => {
-    void preview;
-  }, [preview, draft]);
-  useEffect(() => {
-    void preview;
-    return undefined;
+  function postToFrame(message: Record<string, unknown>): void {
+    try {
+      previewFrame.current?.contentWindow?.postMessage(message, '*');
+    } catch {
+      /* the frame may be mid-navigation */
+    }
+  }
+  const restoreFrameScroll = useCallback((position: { x: number; y: number }): void => {
+    try {
+      previewFrame.current?.contentWindow?.postMessage({ source: 'planora-scroll', x: position.x, y: position.y }, '*');
+    } catch {
+      /* the frame may be mid-navigation */
+    }
+    window.requestAnimationFrame(() => {
+      try {
+        previewFrame.current?.contentWindow?.postMessage({ source: 'planora-scroll', x: position.x, y: position.y }, '*');
+      } catch {
+        /* the frame may be mid-navigation */
+      }
+    });
   }, []);
+  function handlePreviewLoad(): void {
+    const pending = pendingPreviewScroll.current;
+    if (!pending) return;
+    restoreFrameScroll(pending);
+    window.setTimeout(() => {
+      if (pendingPreviewScroll.current === pending) restoreFrameScroll(pending);
+    }, 140);
+  }
+  function preventButtonScroll(event: ReactMouseEvent<HTMLDivElement>): void {
+    const target = event.target;
+    if (target instanceof Element && target.closest('button:not(.split-grip)')) event.preventDefault();
+  }
+  function preventInputSubmitScroll(event: ReactKeyboardEvent<HTMLDivElement>): void {
+    const target = event.target;
+    if (event.key === 'Enter' && target instanceof HTMLInputElement) event.preventDefault();
+  }
+  useEffect(() => {
+    try {
+      previewFrame.current?.contentWindow?.postMessage({ source: 'planora-toolbar-menu', open: addOpen }, '*');
+    } catch {
+      /* the frame may be mid-navigation */
+    }
+  }, [addOpen]);
+  useEffect(() => {
+    if (!addOpen) return;
+    function onOutsidePointerDown(event: PointerEvent): void {
+      const wrap = addWrapRef.current;
+      if (wrap && event.target instanceof Node && wrap.contains(event.target)) return;
+      setAddOpen(false);
+    }
+    document.addEventListener('pointerdown', onOutsidePointerDown, true);
+    return () => document.removeEventListener('pointerdown', onOutsidePointerDown, true);
+  }, [addOpen]);
+  function chooseAddAction(act: AddAction): void {
+    setAddOpen(false);
+    if (act === 'upload') {
+      addFileRef.current?.click();
+      return;
+    }
+    postToFrame({ source: 'planora-add-action', act });
+  }
+  async function handleAddUpload(event: ChangeEvent<HTMLInputElement>): Promise<void> {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    try {
+      const dataUrl = await readPhoto(file);
+      postToFrame({ source: 'planora-add-upload', dataUrl });
+    } catch {
+      onToast(tr('imageLarge', lang));
+    }
+  }
+  useEffect(() => {
+    const pending = livePendingPreviews.current;
+    if (pending.has(preview)) {
+      for (const item of Array.from(pending)) {
+        pending.delete(item);
+        if (item === preview) break;
+      }
+      return;
+    }
+    pending.clear();
+    pendingPreviewScroll.current = {
+      x: previewScroll.current.x,
+      y: previewScroll.current.y,
+      cardTop: previewCardRef.current?.scrollTop ?? 0,
+      pageX: window.scrollX,
+      pageY: window.scrollY,
+    };
+    setFrameDoc(preview);
+  }, [preview]);
+
+  useEffect(() => {
+    if (undoTick === lastUndoTick.current) return;
+    lastUndoTick.current = undoTick;
+    livePendingPreviews.current.clear();
+    pendingPreviewScroll.current = {
+      x: previewScroll.current.x,
+      y: previewScroll.current.y,
+      cardTop: previewCardRef.current?.scrollTop ?? 0,
+      pageX: window.scrollX,
+      pageY: window.scrollY,
+    };
+    setFrameDoc(preview);
+    setFrameKey((value) => value + 1);
+  }, [undoTick, preview]);
+
+  useLayoutEffect(() => {
+    const saved = pendingPreviewScroll.current;
+    if (!saved) return;
+    const card = previewCardRef.current;
+    if (card && Math.abs(card.scrollTop - saved.cardTop) > 0) card.scrollTop = saved.cardTop;
+    if (window.scrollX !== saved.pageX || window.scrollY !== saved.pageY) window.scrollTo(saved.pageX, saved.pageY);
+    restoreFrameScroll(saved);
+  }, [frameDoc, frameKey, restoreFrameScroll]);
 
   const gridRef = useRef<HTMLDivElement | null>(null);
   const [split, setSplit] = useState(() => {
@@ -1674,6 +1912,17 @@ function WebsiteTab({
     function onInlineEdit(event: MessageEvent): void {
       const frame = previewFrame.current;
       if (!frame || event.source !== frame.contentWindow) return;
+      const applyLive = (patch: Partial<Project>, coalesceKey?: string): void => {
+        const prev = latest.current;
+        const nextDraft = { ...prev.draft, ...patch };
+        latest.current = { ...prev, draft: nextDraft, site: nextDraft.site };
+        try {
+          livePendingPreviews.current.add(renderSite(nextDraft, 'preview').html);
+        } catch {
+          /* preview will be rebuilt from the committed draft */
+        }
+        prev.update(patch, coalesceKey);
+      };
       const imageMsg = event.data as {
         source?: string;
         action?: string;
@@ -1693,27 +1942,48 @@ function WebsiteTab({
         dy?: unknown;
         sx?: unknown;
         sy?: unknown;
+        coalesce?: unknown;
       } | null;
+      if (imageMsg?.source === 'planora-preview-scroll') {
+        const sx = typeof imageMsg.x === 'number' && Number.isFinite(imageMsg.x) ? Math.max(0, imageMsg.x) : 0;
+        const sy = typeof imageMsg.y === 'number' && Number.isFinite(imageMsg.y) ? Math.max(0, imageMsg.y) : 0;
+        previewScroll.current = { x: sx, y: sy };
+        return;
+      }
+      if (typeof imageMsg?.sx === 'number' && typeof imageMsg?.sy === 'number') {
+        previewScroll.current = {
+          x: Number.isFinite(imageMsg.sx) ? Math.max(0, imageMsg.sx) : 0,
+          y: Number.isFinite(imageMsg.sy) ? Math.max(0, imageMsg.sy) : 0,
+        };
+      }
+      if (imageMsg?.source === 'planora-toolbar-menu-close') {
+        setAddOpen(false);
+        return;
+      }
+      if (imageMsg?.source === 'planora-request-undo') {
+        onUndo();
+        return;
+      }
       if (imageMsg?.source === 'planora-insert-image') {
-        const { site: current, update: apply, draft: project } = latest.current;
+        const { site: current, draft: project } = latest.current;
         const x = typeof imageMsg.x === 'number' ? Math.max(0, Math.min(6000, Math.round(imageMsg.x))) : 8;
         const y = typeof imageMsg.y === 'number' ? Math.max(0, Math.min(14000, Math.round(imageMsg.y))) : 8;
         const w = typeof imageMsg.w === 'number' ? Math.max(120, Math.min(1200, Math.round(imageMsg.w))) : 320;
         const h = typeof imageMsg.h === 'number' ? Math.max(90, Math.min(1200, Math.round(imageMsg.h))) : 220;
         const id = `im${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
         const existing = current.insertedImages ?? [];
-        pendingScroll.current =
-          typeof imageMsg.sx === 'number' && typeof imageMsg.sy === 'number'
-            ? { x: imageMsg.sx, y: imageMsg.sy }
-            : { x: 0, y: 0 };
-        pendingSelectImage.current = `insert.${id}`;
-        pendingSelectFree.current = null;
-        apply({
+        const src = trialImageUrl(project, existing.length);
+        applyLive({
           site: {
             ...current,
-            insertedImages: [...existing, { id, src: trialImageUrl(project, existing.length), x, y, w, h }],
+            insertedImages: [...existing, { id, src, x, y, w, h }],
           },
         });
+        try {
+          (event.source as Window | null)?.postMessage({ source: 'planora-insert-confirm', id, src, x, y, w, h }, '*');
+        } catch {
+          /* parent frame unavailable */
+        }
         return;
       }
       if (imageMsg?.source === 'planora-insert-image-upload') {
@@ -1726,26 +1996,32 @@ function WebsiteTab({
         const y = typeof imageMsg.y === 'number' ? Math.max(0, Math.min(14000, Math.round(imageMsg.y))) : 8;
         const w = typeof imageMsg.w === 'number' ? Math.max(120, Math.min(1200, Math.round(imageMsg.w))) : 320;
         const h = typeof imageMsg.h === 'number' ? Math.max(90, Math.min(1200, Math.round(imageMsg.h))) : 220;
-        const id = `im${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-        const { site: current, update: apply } = latest.current;
-        if (typeof imageMsg.sx === 'number' && typeof imageMsg.sy === 'number') {
-          pendingScroll.current = { x: imageMsg.sx, y: imageMsg.sy };
-        }
-        pendingSelectImage.current = `insert.${id}`;
-        pendingSelectFree.current = null;
-        apply({
+        const { site: current } = latest.current;
+        const existing = current.insertedImages ?? [];
+        const rawId = typeof imageMsg.id === 'string' ? imageMsg.id : '';
+        const id =
+          /^[a-z0-9]{1,24}$/i.test(rawId) && !existing.some((image) => image.id === rawId)
+            ? rawId
+            : `im${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+        applyLive({
           site: {
             ...current,
-            insertedImages: [...(current.insertedImages ?? []), { id, src: dataUrl, x, y, w, h }],
+            insertedImages: [...existing, { id, src: dataUrl, x, y, w, h }],
           },
         });
+        try {
+          (event.source as Window | null)?.postMessage({ source: 'planora-insert-confirm', id, src: dataUrl, x, y, w, h }, '*');
+        } catch {
+          /* parent frame unavailable */
+        }
         return;
       }
       if (imageMsg?.source === 'planora-free-add') {
         const kindRaw = imageMsg.kind;
         if (kindRaw !== 'heading' && kindRaw !== 'paragraph' && kindRaw !== 'button') return;
         const kind: 'heading' | 'paragraph' | 'button' = kindRaw;
-        const { site: current, update: apply } = latest.current;
+        const { site: current } = latest.current;
+        const existingNodes = current.freeNodes ?? [];
         const x = typeof imageMsg.x === 'number' ? Math.max(0, Math.min(6000, Math.round(imageMsg.x))) : 8;
         const y = typeof imageMsg.y === 'number' ? Math.max(0, Math.min(14000, Math.round(imageMsg.y))) : 8;
         const w =
@@ -1764,7 +2040,11 @@ function WebsiteTab({
               : kind === 'paragraph'
                 ? 110
                 : 52;
-        const id = `fr${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+        const rawId = typeof imageMsg.id === 'string' ? imageMsg.id : '';
+        const id =
+          /^[a-z0-9]{1,24}$/i.test(rawId) && !existingNodes.some((node) => node.id === rawId)
+            ? rawId
+            : `fr${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
         const siteLang = current.lang;
         const text =
           kind === 'heading'
@@ -1796,13 +2076,12 @@ function WebsiteTab({
           color: kind === 'button' ? '#ffffff' : kind === 'paragraph' ? '#5c6b83' : '#16233a',
           ...(kind === 'button' ? { bg: current.primaryColor } : {}),
         };
-        if (typeof imageMsg.sx === 'number' && typeof imageMsg.sy === 'number') {
-          pendingScroll.current = { x: imageMsg.sx, y: imageMsg.sy };
+        applyLive({ site: { ...current, freeNodes: [...existingNodes, node] } });
+        try {
+          (event.source as Window | null)?.postMessage({ source: 'planora-free-confirm', node }, '*');
+        } catch {
+          /* parent frame unavailable */
         }
-        pendingSelectFree.current = { id, edit: kind !== 'button' };
-        pendingSelectImage.current = null;
-
-        apply({ site: { ...current, freeNodes: [...(current.freeNodes ?? []), node] } });
         return;
       }
       if (imageMsg?.source === 'planora-free-pos') {
@@ -1810,12 +2089,8 @@ function WebsiteTab({
         if (!/^[a-z0-9]{1,24}$/i.test(id)) return;
         const x = typeof imageMsg.x === 'number' ? Math.max(0, Math.min(6000, Math.round(imageMsg.x))) : 0;
         const y = typeof imageMsg.y === 'number' ? Math.max(0, Math.min(14000, Math.round(imageMsg.y))) : 0;
-        const { site: current, update: apply } = latest.current;
-        if (typeof imageMsg.sx === 'number' && typeof imageMsg.sy === 'number') {
-          pendingScroll.current = { x: imageMsg.sx, y: imageMsg.sy };
-        }
-        pendingSelectFree.current = { id, edit: false };
-        apply({
+        const { site: current } = latest.current;
+        applyLive({
           site: {
             ...current,
             freeNodes: (current.freeNodes ?? []).map((node) => (node.id === id ? { ...node, x, y } : node)),
@@ -1831,12 +2106,8 @@ function WebsiteTab({
         const x = typeof imageMsg.x === 'number' ? Math.max(0, Math.min(6000, Math.round(imageMsg.x))) : undefined;
         const y = typeof imageMsg.y === 'number' ? Math.max(0, Math.min(14000, Math.round(imageMsg.y))) : undefined;
         if (!w && !h) return;
-        const { site: current, update: apply } = latest.current;
-        if (typeof imageMsg.sx === 'number' && typeof imageMsg.sy === 'number') {
-          pendingScroll.current = { x: imageMsg.sx, y: imageMsg.sy };
-        }
-        pendingSelectFree.current = { id, edit: false };
-        apply({
+        const { site: current } = latest.current;
+        applyLive({
           site: {
             ...current,
             freeNodes: (current.freeNodes ?? []).map((node) =>
@@ -1857,14 +2128,10 @@ function WebsiteTab({
       if (imageMsg?.source === 'planora-free-text') {
         const id = typeof imageMsg.id === 'string' ? imageMsg.id : '';
         if (!/^[a-z0-9]{1,24}$/i.test(id)) return;
-        const text = typeof imageMsg.text === 'string' ? imageMsg.text.replace(/\s+/g, ' ').trim().slice(0, 300) : '';
+        const text = typeof imageMsg.text === 'string' ? imageMsg.text.replace(/\u00a0/g, ' ').slice(0, 300) : '';
         if (!text) return;
-        const { site: current, update: apply } = latest.current;
-        if (typeof imageMsg.sx === 'number' && typeof imageMsg.sy === 'number') {
-          pendingScroll.current = { x: imageMsg.sx, y: imageMsg.sy };
-        }
-        pendingSelectFree.current = { id, edit: false };
-        apply({
+        const { site: current } = latest.current;
+        applyLive({
           site: {
             ...current,
             freeNodes: (current.freeNodes ?? []).map((node) => (node.id === id ? { ...node, text } : node)),
@@ -1876,36 +2143,35 @@ function WebsiteTab({
         const id = typeof imageMsg.id === 'string' ? imageMsg.id : '';
         if (!/^[a-z0-9]{1,24}$/i.test(id)) return;
         const color = typeof imageMsg.color === 'string' && /^#[0-9a-f]{6}$/i.test(imageMsg.color) ? imageMsg.color : undefined;
-        const bg = typeof imageMsg.bg === 'string' && /^#[0-9a-f]{6}$/i.test(imageMsg.bg) ? imageMsg.bg : undefined;
+        const bg =
+          typeof imageMsg.bg === 'string' && (imageMsg.bg === 'transparent' || /^#[0-9a-f]{6}$/i.test(imageMsg.bg))
+            ? imageMsg.bg
+            : undefined;
         if (!color && !bg) return;
-        const { site: current, update: apply } = latest.current;
-        if (typeof imageMsg.sx === 'number' && typeof imageMsg.sy === 'number') {
-          pendingScroll.current = { x: imageMsg.sx, y: imageMsg.sy };
-        }
-        pendingSelectFree.current = { id, edit: false };
-        apply({
-          site: {
-            ...current,
-            freeNodes: (current.freeNodes ?? []).map((node) =>
-              node.id === id
-                ? { ...node, ...(color ? { color } : {}), ...(bg ? { bg } : {}) }
-                : node,
-            ),
+        const coalesce =
+          typeof imageMsg.coalesce === 'string' && imageMsg.coalesce.length <= 80 ? imageMsg.coalesce : undefined;
+        const { site: current } = latest.current;
+        applyLive(
+          {
+            site: {
+              ...current,
+              freeNodes: (current.freeNodes ?? []).map((node) =>
+                node.id === id
+                  ? { ...node, ...(color ? { color } : {}), ...(bg ? { bg } : {}) }
+                  : node,
+              ),
+            },
           },
-        });
+          coalesce,
+        );
         return;
       }
       if (imageMsg?.source === 'planora-delete') {
         const target = typeof imageMsg.target === 'string' ? imageMsg.target : '';
         if (!target || target.length > 80) return;
-        const { site: current, update: apply } = latest.current;
-        if (typeof imageMsg.sx === 'number' && typeof imageMsg.sy === 'number') {
-          pendingScroll.current = { x: imageMsg.sx, y: imageMsg.sy };
-        }
-        pendingSelectFree.current = null;
-        pendingSelectImage.current = null;
+        const { site: current } = latest.current;
         if (/^insert\.[a-z0-9]{1,24}$/i.test(target)) {
-          apply({
+          applyLive({
             site: {
               ...current,
               insertedImages: (current.insertedImages ?? []).filter((image) => `insert.${image.id}` !== target),
@@ -1915,7 +2181,7 @@ function WebsiteTab({
         }
         if (/^free:[a-z0-9]{1,24}$/i.test(target)) {
           const id = target.slice(5);
-          apply({
+          applyLive({
             site: {
               ...current,
               freeNodes: (current.freeNodes ?? []).filter((node) => node.id !== id),
@@ -1926,7 +2192,7 @@ function WebsiteTab({
         if (!/^img:(logo|hero|gallery\.\d|menu\.\d)$/i.test(target) && !/^(text|btn):[a-z0-9]+(?:\.[a-z0-9]+)*$/i.test(target)) return;
         const list = current.deleted ?? [];
         if (list.includes(target)) return;
-        apply({ site: { ...current, deleted: [...list, target].slice(0, 80) } });
+        applyLive({ site: { ...current, deleted: [...list, target].slice(0, 80) } });
         return;
       }
       if (imageMsg?.source === 'planora-image-pos') {
@@ -1934,17 +2200,14 @@ function WebsiteTab({
         if (typeof target !== 'string' || !/^(logo|hero|gallery\.[0-3]|menu\.[0-2]|insert\.[a-z0-9]{1,24})$/i.test(target)) return;
         const dx = typeof imageMsg.dx === 'number' ? Math.round(imageMsg.dx) : 0;
         const dy = typeof imageMsg.dy === 'number' ? Math.round(imageMsg.dy) : 0;
-        const { site: current, update: apply } = latest.current;
+        const { site: current } = latest.current;
         if (/^insert\./i.test(target)) {
           const x = Math.max(0, Math.min(6000, dx));
           const y = Math.max(0, Math.min(14000, dy));
           const next = (current.insertedImages ?? []).map((image) =>
             `insert.${image.id}` === target ? { ...image, x, y } : image,
           );
-          if (typeof imageMsg.sx === 'number' && typeof imageMsg.sy === 'number') {
-            pendingScroll.current = { x: imageMsg.sx, y: imageMsg.sy };
-          }
-          apply({ site: { ...current, insertedImages: next } });
+          applyLive({ site: { ...current, insertedImages: next } });
           return;
         }
         const positions = { ...(current.imagePositions ?? {}) };
@@ -1953,10 +2216,7 @@ function WebsiteTab({
         if (!current.imagePositions?.[target] && !clampedX && !clampedY) return;
         if (!clampedX && !clampedY) delete positions[target];
         else positions[target] = { dx: clampedX, dy: clampedY };
-        if (typeof imageMsg.sx === 'number' && typeof imageMsg.sy === 'number') {
-          pendingScroll.current = { x: imageMsg.sx, y: imageMsg.sy };
-        }
-        apply({
+        applyLive({
           site: {
             ...current,
             imagePositions: Object.keys(positions).length ? positions : undefined,
@@ -1970,7 +2230,7 @@ function WebsiteTab({
         const w = typeof imageMsg.w === 'number' ? Math.round(imageMsg.w) : 0;
         const h = typeof imageMsg.h === 'number' ? Math.round(imageMsg.h) : 0;
         if (!w && !h) return;
-        const { site: current, update: apply } = latest.current;
+        const { site: current } = latest.current;
         if (/^insert\./i.test(target)) {
           const next = (current.insertedImages ?? []).map((image) =>
             `insert.${image.id}` === target
@@ -1981,10 +2241,7 @@ function WebsiteTab({
                 }
               : image,
           );
-          if (typeof imageMsg.sx === 'number' && typeof imageMsg.sy === 'number') {
-            pendingScroll.current = { x: imageMsg.sx, y: imageMsg.sy };
-          }
-          apply({ site: { ...current, insertedImages: next } });
+          applyLive({ site: { ...current, insertedImages: next } });
           return;
         }
         const sizes = { ...(current.imageSizes ?? {}) };
@@ -1992,10 +2249,7 @@ function WebsiteTab({
           ...(w ? { w: Math.max(8, Math.min(2400, w)) } : {}),
           ...(h ? { h: Math.max(8, Math.min(2400, h)) } : {}),
         };
-        if (typeof imageMsg.sx === 'number' && typeof imageMsg.sy === 'number') {
-          pendingScroll.current = { x: imageMsg.sx, y: imageMsg.sy };
-        }
-        apply({ site: { ...current, imageSizes: sizes } });
+        applyLive({ site: { ...current, imageSizes: sizes } });
         return;
       }
       if (imageMsg?.source === 'planora-image' && imageMsg.action === 'error') {
@@ -2080,14 +2334,12 @@ function WebsiteTab({
         move?: { dx?: unknown; dy?: unknown };
         sx?: unknown;
         sy?: unknown;
+        coalesce?: unknown;
       } | null;
       if (!payload || payload.source !== 'planora-edit') return;
       if (typeof payload.key !== 'string' || typeof payload.text !== 'string') return;
-      const text = payload.text.replace(/\s+/g, ' ').trim().slice(0, 300);
+      const text = payload.text.replace(/\u00a0/g, ' ').slice(0, 300);
       if (!text) return;
-      if (typeof payload.sx === 'number' && typeof payload.sy === 'number') {
-        pendingScroll.current = { x: payload.sx, y: payload.sy };
-      }
       const style: SiteTextStyle = {};
       if (payload.style?.size === 's' || payload.style?.size === 'm' || payload.style?.size === 'l') {
         style.size = payload.style.size;
@@ -2098,7 +2350,7 @@ function WebsiteTab({
       if (typeof payload.style?.color === 'string' && /^#[0-9a-f]{6}$/i.test(payload.style.color)) {
         style.color = payload.style.color;
       }
-      if (typeof payload.style?.bg === 'string' && /^#[0-9a-f]{6}$/i.test(payload.style.bg)) {
+      if (typeof payload.style?.bg === 'string' && (payload.style.bg === 'transparent' || /^#[0-9a-f]{6}$/i.test(payload.style.bg))) {
         style.bg = payload.style.bg;
       }
       if (payload.style?.dir === 'rtl' || payload.style?.dir === 'ltr') style.dir = payload.style.dir;
@@ -2106,7 +2358,7 @@ function WebsiteTab({
         style.lang = payload.style.lang;
       }
 
-      const { site: current, update: apply, lang: currentLang } = latest.current;
+      const { site: current, lang: currentLang } = latest.current;
       const currentTexts = current.texts[current.lang];
       const styleTarget =
         typeof payload.styleKey === 'string' && /^[a-z0-9]+(?:\.[a-z0-9]+)*$/i.test(payload.styleKey) && payload.styleKey.length <= 64
@@ -2139,10 +2391,14 @@ function WebsiteTab({
         else moves[moveKey] = { dx, dy };
       }
       const nextMoves = Object.keys(moves).length ? moves : undefined;
+      const coalesce =
+        typeof payload.coalesce === 'string' && payload.coalesce.length <= 80 ? payload.coalesce : undefined;
 
       // Button color-only edits keep the existing copy untouched.
       if (payload.textChanged === false) {
-        apply({ site: { ...current, textStyles: nextStyles, moves: nextMoves } });
+        if (!sameSnapshotData(nextStyles, current.textStyles) || !sameSnapshotData(nextMoves, current.moves)) {
+          applyLive({ site: { ...current, textStyles: nextStyles, moves: nextMoves } }, coalesce);
+        }
         onToast(tr('inlineEditSaved', currentLang));
         return;
       }
@@ -2150,7 +2406,7 @@ function WebsiteTab({
       const fields: (keyof SiteTexts)[] = ['title', 'headline', 'body', 'cta', 'footer'];
       if ((fields as string[]).includes(payload.key)) {
         const field = payload.key as keyof SiteTexts;
-        apply({
+        applyLive({
           site: {
             ...current,
             textStyles: nextStyles,
@@ -2162,7 +2418,7 @@ function WebsiteTab({
         return;
       }
       if (/^(menu|product)\.\d+\.(heading|body)$/.test(payload.key)) {
-        apply({
+        applyLive({
           site: {
             ...current,
             textStyles: nextStyles,
@@ -2174,7 +2430,7 @@ function WebsiteTab({
         return;
       }
       if (/^[a-z0-9]+(?:\.[a-z0-9]+)*$/i.test(payload.key) && payload.key.length <= 64) {
-        apply({
+        applyLive({
           site: {
             ...current,
             textStyles: nextStyles,
@@ -2187,22 +2443,22 @@ function WebsiteTab({
     }
     window.addEventListener('message', onInlineEdit);
     return () => window.removeEventListener('message', onInlineEdit);
-  }, [onToast]);
+  }, [onToast, onUndo]);
 
-  function updateSite(patch: Partial<Project['site']>): void {
-    update({ site: { ...site, ...patch } });
+  function updateSite(patch: Partial<Project['site']>, coalesceKey?: string): void {
+    update({ site: { ...site, ...patch } }, coalesceKey);
   }
 
-  function updateTexts(patch: Partial<SiteTexts>): void {
-    updateSite({ texts: { ...site.texts, [site.lang]: { ...texts, ...patch } } });
+  function updateTexts(patch: Partial<SiteTexts>, coalesceKey?: string): void {
+    updateSite({ texts: { ...site.texts, [site.lang]: { ...texts, ...patch } } }, coalesceKey);
   }
 
   function updateTextOverride(key: string, value: string): void {
     const map = { ...(site.textOverrides ?? {}) };
     const full = `${key}.${site.lang}`;
-    if (value.trim()) map[full] = value;
+    if (value.length > 0) map[full] = value;
     else delete map[full];
-    updateSite({ textOverrides: Object.keys(map).length ? map : undefined });
+    updateSite({ textOverrides: Object.keys(map).length ? map : undefined }, `textOverride.${full}`);
   }
 
   function updateLook(patch: Partial<SiteLook>): void {
@@ -2217,7 +2473,7 @@ function WebsiteTab({
     else current[axis] = Math.max(16, Math.min(2400, value));
     if (!current.w && !current.h) delete sizes[target];
     else sizes[target] = current;
-    updateSite({ imageSizes: Object.keys(sizes).length ? sizes : undefined });
+    updateSite({ imageSizes: Object.keys(sizes).length ? sizes : undefined }, `imageSize.${target}.${axis}`);
   }
 
   function clearImageSize(target: string): void {
@@ -2265,7 +2521,7 @@ function WebsiteTab({
   }
 
   return (
-    <div className="ws-body">
+    <div className="ws-body" onMouseDown={preventButtonScroll} onKeyDown={preventInputSubmitScroll}>
       <div className="mobile-pane-toggle" role="group" aria-label={tr('mobilePaneLabel', lang)}>
         <button
           type="button"
@@ -2298,23 +2554,23 @@ function WebsiteTab({
           <div className="editor-form">
             <label>
               <span>{tr('pageTitle', lang)}</span>
-              <input dir="auto" value={texts.title} onChange={(event) => updateTexts({ title: event.target.value })} />
+              <input dir="auto" value={texts.title} onChange={(event) => updateTexts({ title: event.target.value }, 'texts.title')} />
             </label>
             <label>
               <span>{tr('headline', lang)}</span>
-              <input dir="auto" value={texts.headline} onChange={(event) => updateTexts({ headline: event.target.value })} />
+              <input dir="auto" value={texts.headline} onChange={(event) => updateTexts({ headline: event.target.value }, 'texts.headline')} />
             </label>
             <label>
               <span>{tr('bodyText', lang)}</span>
-              <textarea dir="auto" rows={3} value={texts.body} onChange={(event) => updateTexts({ body: event.target.value })} />
+              <textarea dir="auto" rows={3} value={texts.body} onChange={(event) => updateTexts({ body: event.target.value }, 'texts.body')} />
             </label>
             <label>
               <span>{tr('cta', lang)}</span>
-              <input dir="auto" value={texts.cta} onChange={(event) => updateTexts({ cta: event.target.value })} />
+              <input dir="auto" value={texts.cta} onChange={(event) => updateTexts({ cta: event.target.value }, 'texts.cta')} />
             </label>
             <label>
               <span>{tr('footerText', lang)}</span>
-              <input dir="auto" value={texts.footer} onChange={(event) => updateTexts({ footer: event.target.value })} />
+              <input dir="auto" value={texts.footer} onChange={(event) => updateTexts({ footer: event.target.value }, 'texts.footer')} />
             </label>
           </div>
 
@@ -2371,14 +2627,14 @@ function WebsiteTab({
             <label className="color-field">
               <span>{tr('primary', lang)}</span>
               <span className="color-pair">
-                <input type="color" value={site.primaryColor} onChange={(event) => updateSite({ primaryColor: event.target.value })} />
+                <input type="color" value={site.primaryColor} onChange={(event) => updateSite({ primaryColor: event.target.value }, 'site.primaryColor')} />
                 <code>{site.primaryColor}</code>
               </span>
             </label>
             <label className="color-field">
               <span>{tr('accent', lang)}</span>
               <span className="color-pair">
-                <input type="color" value={site.accentColor} onChange={(event) => updateSite({ accentColor: event.target.value })} />
+                <input type="color" value={site.accentColor} onChange={(event) => updateSite({ accentColor: event.target.value }, 'site.accentColor')} />
                 <code>{site.accentColor}</code>
               </span>
             </label>
@@ -2634,59 +2890,101 @@ function WebsiteTab({
           </div>
         </section>
 
-        <section className="ws-card preview-card">
+        <section className="ws-card preview-card" ref={previewCardRef}>
           <div className="ws-card-head">
             <h2>{tr('previewTitle', lang)}</h2>
-            <div className="device-toggle">
+            <div className="preview-tools">
+              <div className="device-toggle">
+                <button
+                  type="button"
+                  className={device === 'desktop' ? 'is-active' : ''}
+                  onClick={() => setDevice('desktop')}
+                >
+                  {tr('desktop', lang)}
+                </button>
+                <button
+                  type="button"
+                  className={device === 'tablet' ? 'is-active' : ''}
+                  onClick={() => setDevice('tablet')}
+                >
+                  {tr('tablet', lang)}
+                </button>
+                <button
+                  type="button"
+                  className={device === 'mobile' ? 'is-active' : ''}
+                  onClick={() => setDevice('mobile')}
+                >
+                  {tr('mobile', lang)}
+                </button>
+              </div>
               <button
                 type="button"
-                className={device === 'desktop' ? 'is-active' : ''}
-                onClick={() => setDevice('desktop')}
+                className="ws-undo-btn"
+                onClick={onUndo}
+                disabled={!canUndo}
+                title={tr('undoHint', lang)}
+                aria-label={tr('undo', lang)}
               >
-                {tr('desktop', lang)}
+                <svg
+                  viewBox="0 0 24 24"
+                  width="13"
+                  height="13"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M9 14 4 9l5-5" />
+                  <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+                </svg>
+                {tr('undo', lang)}
               </button>
-              <button
-                type="button"
-                className={device === 'tablet' ? 'is-active' : ''}
-                onClick={() => setDevice('tablet')}
-              >
-                {tr('tablet', lang)}
-              </button>
-              <button
-                type="button"
-                className={device === 'mobile' ? 'is-active' : ''}
-                onClick={() => setDevice('mobile')}
-              >
-                {tr('mobile', lang)}
-              </button>
+              <div className="preview-add" ref={addWrapRef}>
+                <button
+                  type="button"
+                  className={`ws-add-btn${addOpen ? ' is-open' : ''}`}
+                  aria-haspopup="menu"
+                  aria-expanded={addOpen}
+                  onClick={() => setAddOpen((open) => !open)}
+                >
+                  + إضافة عنصر
+                </button>
+                {addOpen && (
+                  <div className="pl-add-menu" role="menu" dir={site.lang === 'ar' ? 'rtl' : 'ltr'}>
+                    {ADD_MENU_ITEMS.map((item) => (
+                      <button
+                        key={item.act}
+                        type="button"
+                        role="menuitem"
+                        className="pl-add-item"
+                        data-add-act={item.act}
+                        onClick={() => chooseAddAction(item.act)}
+                      >
+                        {item[site.lang]}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <input
+                  ref={addFileRef}
+                  type="file"
+                  accept="image/*"
+                  hidden
+                  onChange={(event) => void handleAddUpload(event)}
+                />
+              </div>
             </div>
           </div>
           <div className={`preview-frame is-${device}`}>
             <iframe
+              key={frameKey}
               ref={previewFrame}
               title="Website preview"
-              srcDoc={preview}
+              srcDoc={frameDoc}
               sandbox="allow-scripts"
-              onLoad={() => {
-                const frameWindow = previewFrame.current?.contentWindow;
-                if (!frameWindow) return;
-                const target = pendingScroll.current;
-                if (target) {
-                  pendingScroll.current = null;
-                  frameWindow.postMessage({ source: 'planora-scroll', x: target.x, y: target.y }, '*');
-                }
-                const select = pendingSelectImage.current;
-                if (select) {
-                  pendingSelectImage.current = null;
-                  frameWindow.postMessage({ source: 'planora-select-image', target: select }, '*');
-                }
-                const selectFree = pendingSelectFree.current;
-
-                if (selectFree) {
-                  pendingSelectFree.current = null;
-                  frameWindow.postMessage({ source: 'planora-select-free', id: selectFree.id, edit: selectFree.edit }, '*');
-                }
-              }}
+              onLoad={handlePreviewLoad}
             />
           </div>
 
@@ -2746,7 +3044,7 @@ function CodeTab({
   update: (patch: Partial<Project>) => void;
 }) {
   const [mode, setMode] = useState<'site' | 'example'>('site');
-  const [file, setFile] = useState<'html' | 'css' | 'js'>('html');
+  const [file, setFile] = useState<CodeFileKey>('html');
   const [exampleFile, setExampleFile] = useState<'html' | 'css'>('html');
   const starter = useMemo(() => defaultCode(), []);
   const exampleStarter = useMemo(() => exampleCode(), []);
@@ -2767,20 +3065,25 @@ function CodeTab({
   });
   const [exampleSaved, setExampleSaved] = useState(false);
   const [sampleDownloaded, setSampleDownloaded] = useState(false);
-  const [edits, setEdits] = useState<CodeFiles | null>(() => {
-    const code = draft.code;
-    const current = { ...code, html: stripLegacyLangSwitch(code.html) };
-    const isCustom = current.html !== starter.html || current.css !== starter.css || current.js !== starter.js;
-    return isCustom ? current : null;
-  });
-  const [copied, setCopied] = useState(false);
-  const [saved, setSaved] = useState(false);
   const generated = useMemo(
     () => renderSite(draft, 'file'),
     // Design-only dependencies: saving the code files must not reset the editor.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [draft.site, draft.dna, draft.wireframe, draft.customSections, draft.templateId, draft.layoutId],
   );
+  const [edits, setEdits] = useState<CodeFiles | null>(() => {
+    const code = draft.code;
+    const stripped = stripLegacyLangSwitch(code.html);
+    const isCustom = stripped !== starter.html || code.css !== starter.css || code.js !== starter.js;
+    const current: CodeFiles = {
+      ...code,
+      html: stripped,
+      jsx: code.jsx ?? (isCustom ? htmlToJsxComponent(stripped) : generated.jsx ?? ''),
+    };
+    return isCustom ? current : null;
+  });
+  const [copied, setCopied] = useState(false);
+  const [saved, setSaved] = useState(false);
   const assets = useMemo(() => {
     const map: Record<string, string> = {};
     if (draft.site.logoDataUrl) map[imageFileName('logo', draft.site.logoDataUrl)] = draft.site.logoDataUrl;
@@ -2794,8 +3097,8 @@ function CodeTab({
   const [runDoc, setRunDoc] = useState(() => buildCodeDoc(files, assets));
   const skipGeneratedReset = useRef(false);
   const exampleDoc = useMemo(() => buildCodeDoc(example, {}), [example]);
-  const activeKey = mode === 'example' ? exampleFile : file;
-  const activeValue = mode === 'example' ? example[exampleFile] : files[file];
+  const activeKey: CodeFileKey = mode === 'example' ? exampleFile : file;
+  const activeValue = (mode === 'example' ? example[exampleFile] : files[activeKey]) ?? '';
   const activeName = CODE_FILE_NAMES[activeKey];
   const activeLang = activeKey === 'html' ? 'html' : activeKey === 'css' ? 'css' : 'javascript';
 
@@ -2835,7 +3138,7 @@ function CodeTab({
     return () => window.clearTimeout(timer);
   }, [sampleDownloaded]);
 
-  function updateFile(key: 'html' | 'css' | 'js', value: string): void {
+  function updateFile(key: CodeFileKey, value: string): void {
     setEdits({ ...files, [key]: value });
   }
 
@@ -2919,10 +3222,10 @@ function CodeTab({
     setCopied(true);
   }
 
-  function downloadFile(key: 'html' | 'css' | 'js'): void {
+  function downloadFile(key: CodeFileKey): void {
     const source = mode === 'example' ? example : files;
-    // HTML is exported as one standalone document: its CSS, JS, and images are inlined.
-    const text = key === 'html' ? buildCodeDoc(source, mode === 'example' ? {} : assets) : source[key];
+    // HTML5 is exported as one standalone document: its CSS, JS, and images are inlined.
+    const text = key === 'html' ? buildCodeDoc(source, mode === 'example' ? {} : assets) : (source[key] ?? '');
     const blob = new Blob([text], { type: `${CODE_FILE_TYPES[key]};charset=utf-8` });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -2986,6 +3289,7 @@ function CodeTab({
         </div>
         <p className="ws-hint code-hint">{tr(mode === 'example' ? 'exampleHint' : 'codeHint', lang)}</p>
         <p className="ws-hint code-hint code-tip">{tr('editorTip', lang)}</p>
+        <TechStack className="code-stack" />
 
         <div className="code-grid">
           <div className="code-editor">
@@ -2996,6 +3300,7 @@ function CodeTab({
                       ['html', 'htmlLabel'],
                       ['css', 'cssLabel'],
                       ['js', 'jsLabel'],
+                      ['jsx', 'jsxLabel'],
                     ] as const
                   ).map(([key, label]) => (
                     <div key={key} className={file === key ? 'code-tab is-active' : 'code-tab'}>
@@ -3061,8 +3366,10 @@ function CodeTab({
                 </button>
               </div>
             </div>
-            {(mode === 'example' || file === 'html') && (
-              <p className="code-export-note">{tr(mode === 'example' ? 'exampleBarHint' : 'standaloneHint', lang)}</p>
+            {(mode === 'example' || file === 'html' || file === 'jsx') && (
+              <p className="code-export-note">
+                {tr(mode === 'example' ? 'exampleBarHint' : file === 'jsx' ? 'jsxNote' : 'standaloneHint', lang)}
+              </p>
             )}
             <div className="code-mount">
               <Editor
@@ -3229,7 +3536,7 @@ function buildHealthChecks(draft: Project, assets: Record<string, string>): Heal
           css.includes('#0b5cff'),
           css.includes('#c46a2b'),
           css.includes("'Iowan Old Style'"),
-          css.includes('border-radius:38px'),
+          css.includes('border-radius:24px'),
           css.includes('.hero{padding:60px 0 88px}'),
           css.includes('.hero{text-align:center}'),
           css.includes('grid-template-columns:repeat(4,minmax(0,1fr))'),
@@ -3305,7 +3612,9 @@ function buildHealthChecks(draft: Project, assets: Record<string, string>): Heal
             files.html.includes('style.css') &&
             files.html.includes('script.js') &&
             files.css.length > 200 &&
-            files.js.length > 50;
+            files.js.length > 50 &&
+            (files.jsx ?? '').includes('export default function App') &&
+            (files.jsx ?? '').includes('<');
           if (!complete) missing.push(layout.id);
           bodies.add(`${files.html.length}:${files.css.length}`);
         });
@@ -3313,8 +3622,8 @@ function buildHealthChecks(draft: Project, assets: Record<string, string>): Heal
         return {
           ok,
           detail: {
-            en: `${LAYOUTS.length - missing.length}/${LAYOUTS.length} layouts generate full HTML/CSS/JS`,
-            ar: `${LAYOUTS.length - missing.length}/${LAYOUTS.length} قالب يولّد HTML/CSS/JS كامل`,
+            en: `${LAYOUTS.length - missing.length}/${LAYOUTS.length} layouts generate full HTML5/CSS/JS + React (JSX)`,
+            ar: `${LAYOUTS.length - missing.length}/${LAYOUTS.length} قالب يولّد HTML5/CSS/JS + React (JSX) كامل`,
           },
         };
       },
@@ -3358,36 +3667,32 @@ function buildHealthChecks(draft: Project, assets: Record<string, string>): Heal
         const extOk =
           CODE_FILE_NAMES.html.endsWith('.html') &&
           CODE_FILE_NAMES.css.endsWith('.css') &&
-          CODE_FILE_NAMES.js.endsWith('.js');
+          CODE_FILE_NAMES.js.endsWith('.js') &&
+          CODE_FILE_NAMES.jsx.endsWith('.jsx');
         const standaloneOk =
           exported.includes('<style>') &&
           exported.includes('<script>') &&
           !/<link[^>]*href=["']style\.css["']/i.test(exported) &&
           !/<script[^>]*src=["']script\.js["']/i.test(exported);
-        const blobsOk = (['html', 'css', 'js'] as const).every((key) => {
-          const body = key === 'html' ? exported : files[key];
+        const blobsOk = (['html', 'css', 'js', 'jsx'] as const).every((key) => {
+          const body = key === 'html' ? exported : (files[key] ?? '');
           const blob = new Blob([body], { type: `${CODE_FILE_TYPES[key]};charset=utf-8` });
           return blob.size > 0 && blob.type.startsWith(CODE_FILE_TYPES[key]);
         });
-        const buttons = document.querySelectorAll('.code-tab-export').length;
         const ok = extOk && blobsOk && standaloneOk && typeof URL.createObjectURL === 'function';
         return {
           ok,
           detail: {
             en: ok
-              ? buttons === 3
-                ? 'Standalone HTML export (inlined CSS/JS) · 3 export buttons'
-                : 'Standalone HTML export (inlined CSS/JS) · 3 independent files'
+              ? 'Standalone HTML5 export · React (JSX), JavaScript, and CSS files'
               : standaloneOk
                 ? 'Single-file export is broken'
-                : 'Exported HTML still links external CSS/JS',
+                : 'Exported HTML5 still links external CSS/JS',
             ar: ok
-              ? buttons === 3
-                ? 'HTML مستقل (ستايل وسكريبت جوّاه) · 3 أزرار تصدير'
-                : 'HTML مستقل (ستايل وسكريبت جوّاه) · 3 ملفات مستقلة'
+              ? 'تصدير HTML5 مستقل · ملفات React (JSX) و JavaScript و CSS'
               : standaloneOk
                 ? 'تصدير الملف المستقل لا يعمل'
-                : 'ملف HTML المصدّر لسه بيربط ملفات خارجية',
+                : 'ملف HTML5 المصدّر لسه بيربط ملفات خارجية',
           },
         };
       },
@@ -3397,7 +3702,7 @@ function buildHealthChecks(draft: Project, assets: Record<string, string>): Heal
       run: async () => {
         const entries = exportEntries(draft);
         const names = entries.map((entry) => entry.name);
-        const required = ['website/index.html', 'code/index.html', 'code/style.css', 'code/app.js'];
+        const required = ['website/index.html', 'code/index.html', 'code/style.css', 'code/app.js', 'code/App.jsx'];
         const missing = required.filter((name) => !names.includes(name));
         const websiteHtml = entries.find((entry) => entry.name === 'website/index.html')?.text ?? '';
         const standaloneWebsite =

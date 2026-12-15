@@ -359,7 +359,7 @@ const CodeDef: LayoutDef = {
         >
           <CodeWindow
             title={
-              (<T path="filename" placeholder="file.ts" />) as unknown as string
+              (<T path="filename" placeholder="App.jsx" />) as unknown as string
             }
             code={slide.props.code ?? ''}
             highlight={String(slide.props.highlight ?? '')

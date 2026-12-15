@@ -123,6 +123,8 @@ export interface CodeFiles {
   html: string;
   css: string;
   js: string;
+  /** React (JSX) component source generated from the page; optional for older saved projects. */
+  jsx?: string;
 }
 
 export interface CustomSection {

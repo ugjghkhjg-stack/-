@@ -62,7 +62,7 @@ function hl(line: string): ReactNode {
 }
 
 export default function CodeWindow({
-  title = 'app.tsx',
+  title = 'App.jsx',
   code,
   highlight = [],
 }: {

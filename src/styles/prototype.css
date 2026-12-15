@@ -338,6 +338,51 @@ body.prototype-body #root {
   gap: 16px;
 }
 
+.tech-stack {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 24px;
+}
+
+.landing-stack {
+  margin: -8px 0 24px;
+}
+
+.tech-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(23, 105, 224, 0.18);
+  background: linear-gradient(180deg, rgba(23, 105, 224, 0.09), rgba(124, 108, 240, 0.07));
+  color: #17325a;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
+  white-space: nowrap;
+  transition: transform 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.tech-pill:hover {
+  transform: translateY(-2px);
+  border-color: rgba(23, 105, 224, 0.34);
+}
+
+.code-stack {
+  margin: 0 0 14px;
+}
+
+.code-stack .tech-pill {
+  padding: 4px 10px;
+  font-size: 11px;
+  background: #f2f7ff;
+  border-color: #d8e5f7;
+  color: #1d3f72;
+}
+
 .proto-hero-visual {
   position: relative;
 }
@@ -3528,6 +3573,151 @@ body.prototype-body #root {
   box-shadow: var(--p-shadow-soft);
 }
 
+.preview-card > .ws-card-head {
+  position: relative;
+  z-index: 5;
+  align-items: center;
+}
+
+.preview-tools {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.preview-add {
+  position: relative;
+  display: inline-flex;
+}
+
+.ws-add-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 15px;
+  border: 1px solid rgba(23, 105, 224, 0.35);
+  border-radius: 999px;
+  background: #1769e0;
+  color: #fff;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 12px 26px -14px rgba(23, 105, 224, 0.7);
+  transition: transform 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.ws-add-btn:hover,
+.ws-add-btn.is-open {
+  background: #0f57c4;
+  border-color: #0f57c4;
+  box-shadow: 0 16px 30px -14px rgba(23, 105, 224, 0.8);
+  transform: translateY(-1px);
+}
+
+.ws-add-btn:active {
+  transform: translateY(0);
+}
+
+.ws-add-btn:focus-visible {
+  outline: 2px solid rgba(23, 105, 224, 0.45);
+  outline-offset: 2px;
+}
+
+.ws-undo-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 13px;
+  border: 1px solid rgba(22, 35, 58, 0.16);
+  border-radius: 999px;
+  background: #fff;
+  color: #16233a;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 10px 22px -16px rgba(22, 35, 58, 0.45);
+  transition: transform 0.16s ease, background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease, opacity 0.16s ease;
+}
+
+.ws-undo-btn svg {
+  display: block;
+  flex-shrink: 0;
+}
+
+.ws-undo-btn:hover:not(:disabled) {
+  background: #f4f8ff;
+  border-color: rgba(23, 105, 224, 0.5);
+  color: #1769e0;
+  box-shadow: 0 13px 24px -16px rgba(23, 105, 224, 0.55);
+  transform: translateY(-1px);
+}
+
+.ws-undo-btn:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.ws-undo-btn:focus-visible {
+  outline: 2px solid rgba(23, 105, 224, 0.45);
+  outline-offset: 2px;
+}
+
+.ws-undo-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.pl-add-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  inset-inline-end: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 200px;
+  padding: 6px;
+  background: #fff;
+  border: 1px solid rgba(22, 35, 58, 0.12);
+  border-radius: 12px;
+  box-shadow: 0 18px 42px -18px rgba(22, 35, 58, 0.45);
+}
+
+.pl-add-item {
+  display: block;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #33465f;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: start;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pl-add-item:hover,
+.pl-add-item:focus-visible {
+  background: #f2f6fc;
+  color: #1769e0;
+  outline: none;
+}
+
 .preview-frame {
   border: 1px solid var(--p-line);
   border-radius: 12px;
@@ -4198,6 +4388,10 @@ body.prototype-body #root {
 
 .proto-hero-copy > *:nth-child(4) {
   animation-delay: 0.28s;
+}
+
+.proto-hero-copy > *:nth-child(5) {
+  animation-delay: 0.36s;
 }
 
 .proto-hero-visual {
