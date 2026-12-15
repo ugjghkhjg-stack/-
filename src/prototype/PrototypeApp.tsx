@@ -1609,7 +1609,7 @@ function WebsiteTab({
   }, [preview, draft]);
   useEffect(() => {
     void preview;
-    return () => console.log('[pl-debug] WebsiteTab unmount');
+    return undefined;
   }, []);
 
   const gridRef = useRef<HTMLDivElement | null>(null);
