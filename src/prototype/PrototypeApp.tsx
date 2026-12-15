@@ -1605,10 +1605,10 @@ function WebsiteTab({
   const latest = useRef({ site, update, lang, draft });
   latest.current = { site, update, lang, draft };
   useEffect(() => {
-    console.log('[pl-debug] preview changed', Date.now() % 100000, draft.site.freeNodes?.length, draft.site.deleted, 'len=' + preview.length);
+    void preview;
   }, [preview, draft]);
   useEffect(() => {
-    console.log('[pl-debug] WebsiteTab mount');
+    void preview;
     return () => console.log('[pl-debug] WebsiteTab unmount');
   }, []);
 
@@ -1801,7 +1801,7 @@ function WebsiteTab({
         }
         pendingSelectFree.current = { id, edit: kind !== 'button' };
         pendingSelectImage.current = null;
-        console.log('[pl-debug] free-add', kind, id, pendingSelectFree.current);
+
         apply({ site: { ...current, freeNodes: [...(current.freeNodes ?? []), node] } });
         return;
       }
@@ -2681,7 +2681,7 @@ function WebsiteTab({
                   frameWindow.postMessage({ source: 'planora-select-image', target: select }, '*');
                 }
                 const selectFree = pendingSelectFree.current;
-                console.log('[pl-debug] onLoad', Date.now() % 100000, 'selectFree=', selectFree);
+
                 if (selectFree) {
                   pendingSelectFree.current = null;
                   frameWindow.postMessage({ source: 'planora-select-free', id: selectFree.id, edit: selectFree.edit }, '*');
