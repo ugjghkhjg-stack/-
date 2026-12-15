@@ -5757,10 +5757,17 @@ function stripVisitorLangControl(html: string): string {
     );
 }
 
+// Export-only hardening: the standalone file must never show scrollbars or
+// scroll arrows under the hero/sections, and the nav needs safe space below it.
+function withExportFixes(css: string): string {
+  const sanitized = css.replace(/overflow(-x)?:\s*scroll/g, 'overflow$1: hidden');
+  return `${sanitized}\n/* Export fixes: no stray scrollbars, safe space under the nav */\n.hero,section,.wrap{max-width:100%;overflow-x:hidden}\n.hero,.poster-media,.hero-media,.tile{overflow:hidden}\n.site-head{margin-bottom:24px}\n`;
+}
+
 function standaloneSiteHtml(project: Project, site: ReturnType<typeof renderSite>): string {
   const withCss = /<link\b[^>]*href=["']style\.css["'][^>]*>/i.test(site.html)
-    ? site.html.replace(/<link\b[^>]*href=["']style\.css["'][^>]*>/i, `<style>${site.css}</style>`)
-    : site.html.replace(/<\/head>/i, `<style>${site.css}</style></head>`);
+    ? site.html.replace(/<link\b[^>]*href=["']style\.css["'][^>]*>/i, `<style>${withExportFixes(site.css)}</style>`)
+    : site.html.replace(/<\/head>/i, `<style>${withExportFixes(site.css)}</style></head>`);
   const withJs = /<script\b[^>]*src=["']script\.js["'][^>]*><\/script>/i.test(withCss)
     ? withCss.replace(/<script\b[^>]*src=["']script\.js["'][^>]*><\/script>/i, `<script>${site.js}</script>`)
     : withCss.replace(/<\/body>/i, `<script>${site.js}</script></body>`);
@@ -5791,7 +5798,7 @@ export function exportEntries(project: Project): ExportEntry[] {
     (project.code.html === starter.html ? starter.jsx ?? '' : htmlToJsxComponent(project.code.html));
   const entries: ExportEntry[] = [
     { name: 'website/index.html', text: standaloneSiteHtml(project, site) },
-    { name: 'website/style.css', text: site.css },
+    { name: 'website/style.css', text: withExportFixes(site.css) },
     { name: 'website/script.js', text: site.js },
     { name: 'code/index.html', text: stripVisitorLangControl(project.code.html) },
     { name: 'code/style.css', text: project.code.css },
