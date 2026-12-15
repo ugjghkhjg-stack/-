@@ -3382,8 +3382,9 @@ if (burger && drawer) {
     '.pl-insert-btn.is-on{display:inline-flex}' +
     '.pl-insert-btn:hover{background:#1769e0;border-color:#1769e0;color:#fff}' +
     '.pl-insert-btn svg{flex:none}' +
-    '.pl-frame-del{position:absolute;right:-2px;top:-28px;z-index:5;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;padding:0;border:2px solid #fff;border-radius:50%;background:#e5384f;color:#fff;pointer-events:auto;cursor:pointer;box-shadow:0 4px 12px -4px rgba(229,56,79,.7);touch-action:none}' +
+    '.pl-frame-del{position:absolute;right:-2px;top:-28px;z-index:2147483000;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;padding:0;border:2px solid #fff;border-radius:50%;background:#e5384f;color:#fff;pointer-events:auto;cursor:pointer;box-shadow:0 4px 12px -4px rgba(229,56,79,.7);touch-action:none}' +
     '.pl-frame-del:hover{background:#c81e37}' +
+    '.pl-frame-del::after{content:"";position:absolute;inset:-8px;border-radius:50%}' +
     '.pl-frame-del svg{display:block;pointer-events:none}' +
     '.pl-free-bar{gap:6px}' +
     '[data-free-node]{cursor:grab;touch-action:none;-webkit-user-drag:none;user-select:none}' +
@@ -3481,6 +3482,7 @@ if (burger && drawer) {
   freeFrame.appendChild(freeDel);
   document.body.appendChild(freeFrame);
   var freeFrameHost = null;
+  var freePinned = false;
   var freeBar = null;
   var freeEdit = null;
   var freeDrag = null;
@@ -3504,6 +3506,7 @@ if (burger && drawer) {
   }
   function hideFreeFrame() {
     freeFrame.classList.remove('is-on');
+    freePinned = false;
     freeFrameHost = null;
     removeFreeBar();
   }
@@ -3880,6 +3883,7 @@ if (burger && drawer) {
     if (active || freeEdit) { hideImgUi(); return; }
     var node = event.target instanceof Element ? event.target : null;
     var target = node ? node.closest('[data-img]') : null;
+    if (imgPinned && target !== imgFrameHost) return;
     if (!target) { scheduleHideImg(); return; }
     clearTimeout(imgHideTimer);
     imgBtn.setAttribute('data-target', target.getAttribute('data-img') || 'hero');
@@ -3887,8 +3891,8 @@ if (burger && drawer) {
     placeImgBtn(target);
     showImgFrame(target);
   });
-  window.addEventListener('scroll', hideImgUi, true);
-  window.addEventListener('resize', hideImgUi);
+  window.addEventListener('scroll', function () { if (!imgPinned) hideImgUi(); }, true);
+  window.addEventListener('resize', function () { if (!imgPinned) hideImgUi(); });
   imgDel.addEventListener('pointerdown', function (event) {
     event.preventDefault();
     event.stopPropagation();
@@ -4194,6 +4198,7 @@ if (burger && drawer) {
     postFree(message);
   }
   function openFreeBar(el) {
+    freePinned = true;
     if (freeBar || !el) return;
     var bar = document.createElement('div');
     bar.className = 'pl-edit-bar pl-free-bar';
@@ -4905,7 +4910,7 @@ if (burger && drawer) {
     }
     if (!freeEdit && !freeDrag && node && !node.closest('.pl-free-frame, .pl-free-bar, .pl-edit-bar')) {
       var freeHover = node.closest('[data-free-node]');
-      if (freeHover) {
+      if (freeHover && !(freePinned && freeHover !== freeFrameHost)) {
         hideTip();
         showFreeFrame(freeHover);
         return;
@@ -4962,6 +4967,7 @@ if (burger && drawer) {
         finish(true);
       } else {
         if (frame.classList.contains('is-on')) hideFrame();
+        if (node.closest('[data-img]')) { if (frame.classList.contains('is-on')) hideFrame(); if (freeFrame.classList.contains('is-on')) hideFreeUi(); return; }
         if (freeFrame.classList.contains('is-on')) hideFreeUi();
         if (imgPinned) hideImgUi();
       }
@@ -5027,6 +5033,7 @@ if (burger && drawer) {
     }
   }, true);
   function refreshFrame() {
+    if (imgFrameHost && imgFrame.classList.contains('is-on') && !imgDrag) { showImgFrame(imgFrameHost); placeImgBtn(imgFrameHost); }
     if (active) placeFrame(active.styleEl || active.el);
     else if (frameHost) placeFrame(frameHost);
     if (freeFrameHost && freeFrame.classList.contains('is-on') && !freeDrag && !freeEdit) {
