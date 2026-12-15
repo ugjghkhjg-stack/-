@@ -1,0 +1,305 @@
+{
+  "boltSlidesVersion": 1,
+  "boltSlidesId": "11011050-f9d6-4d43-8a9e-3e43af51bbaf",
+  "deck": {
+    "title": "Planora — Bilingual Prototype",
+    "transition": "fade",
+    "font": "manrope",
+    "accent": "#1769E0"
+  },
+  "slides": [
+    {
+      "id": "planora-01",
+      "position": 0,
+      "layout": "cover",
+      "props": {
+        "kicker": "PLANORA · نموذج أولي ثنائي اللغة / BILINGUAL PROTOTYPE",
+        "title": "من الفكرة إلى النتيجة\nYour Idea. Planned. Created. Realized.",
+        "subtitle": "مساحة عمل واحدة للمشروعات الرقمية — One workspace for digital projects.",
+        "foot": "Name: Planora  ·  Chapter: Prototype Overview  ·  Suma Studio | Ezza Games Labs"
+      },
+      "background": {
+        "type": "gradient",
+        "from": "#F7FAFF",
+        "to": "#E8F1FF",
+        "angle": 135
+      },
+      "animation": "cascade",
+      "transition": "zoom",
+      "nav": null,
+      "notes": "قدّمي Planora كمساحة عمل موحّدة، ثم اذكري أن هذا العرض نموذج أولي ثنائي اللغة وليس المنتج النهائي.",
+      "status": "none"
+    },
+    {
+      "id": "planora-02",
+      "position": 1,
+      "layout": "statement",
+      "props": {
+        "kicker": "الفكرة / THE IDEA",
+        "title": "كل مشروع يبدأ بفكرة واحدة.\nEvery project starts with one idea.",
+        "body": "Planora تساعد المستخدم على تحويل الفكرة إلى موقع، كود، عرض أو مستند داخل مساحة منظمة. / Planora helps turn an idea into a website, code, presentation, or document inside one organized workspace."
+      },
+      "background": {
+        "type": "color",
+        "color": "var(--bg)"
+      },
+      "animation": "rise",
+      "transition": null,
+      "nav": null,
+      "notes": "اشرحي الوعد الأساسي ببساطة: تقليل التنقل بين الأدوات مع الحفاظ على حرية المستخدم.",
+      "status": "none"
+    },
+    {
+      "id": "planora-03",
+      "position": 2,
+      "layout": "contrast",
+      "props": {
+        "kicker": "المشكلة والحل / PROBLEM & SHIFT",
+        "title": "من الأدوات المنفصلة إلى سياق واحد",
+        "left": {
+          "label": "اليوم / TODAY",
+          "title": "أدوات منفصلة",
+          "points": [
+            "تكرار اسم المشروع وبياناته / Re-enter project details",
+            "ملفات موزعة بين برامج متعددة / Files scattered across tools",
+            "صعوبة الحفاظ على هوية متناسقة / Hard to keep a consistent identity"
+          ]
+        },
+        "right": {
+          "label": "مع Planora / WITH PLANORA",
+          "title": "سياق واحد",
+          "points": [
+            "Project DNA مشترك / Shared project context",
+            "استوديوهات مستقلة داخل مشروع واحد / Independent studios in one project",
+            "المستخدم يختار ما يتم تطبيقه / The user controls what gets applied"
+          ]
+        }
+      },
+      "background": {
+        "type": "color",
+        "color": "var(--bg)"
+      },
+      "animation": "cascade",
+      "transition": null,
+      "nav": null,
+      "notes": "أكدي أن Planora لا تدّعي استبدال كل الأدوات المتخصصة؛ تميّزها هو ربط سياق المشروع وتنظيم العمل.",
+      "status": "none"
+    },
+    {
+      "id": "planora-04",
+      "position": 3,
+      "layout": "agenda",
+      "props": {
+        "kicker": "الفصول / CHAPTERS",
+        "title": "رحلة النموذج الأولي / Prototype journey",
+        "items": [
+          {
+            "title": "01  المشكلة / The problem",
+            "hint": "سياق العمل المتشتت / Scattered workflows"
+          },
+          {
+            "title": "02  الفكرة / The idea",
+            "hint": "Project DNA والاستوديوهات / Project DNA & studios"
+          },
+          {
+            "title": "03  النموذج / The prototype",
+            "hint": "ما نعرضه اليوم / What we show today"
+          },
+          {
+            "title": "04  الطريق / The path forward",
+            "hint": "تطوير مرحلي / Phased development"
+          }
+        ]
+      },
+      "background": {
+        "type": "color",
+        "color": "var(--bg)"
+      },
+      "animation": "cascade",
+      "transition": null,
+      "nav": null,
+      "notes": "استخدمي هذه الشريحة كخريطة قصيرة قبل الدخول إلى قلب الفكرة.",
+      "status": "none"
+    },
+    {
+      "id": "planora-05",
+      "position": 4,
+      "layout": "section",
+      "props": {
+        "n": 1,
+        "kicker": "CHAPTER ONE · الفصل الأول",
+        "title": "المشكلة وراء طريقة العمل\nThe problem behind the workflow"
+      },
+      "background": {
+        "type": "gradient",
+        "from": "#102B50",
+        "to": "#1769E0",
+        "angle": 145
+      },
+      "animation": "fade",
+      "transition": "zoom",
+      "nav": null,
+      "notes": "خذي وقفة قصيرة. الهدف من الفصل الأول هو إظهار الاحتكاك الذي تحاول Planora تقليله.",
+      "status": "none"
+    },
+    {
+      "id": "planora-06",
+      "position": 5,
+      "layout": "bigNumber",
+      "props": {
+        "kicker": "PROJECT DNA",
+        "value": "1",
+        "caption": "مشروع، سياق مشترك، مخرجات مستقلة\nproject, shared context, independent outputs",
+        "foot": "البيانات المشتركة لا تلغي استقلال الملفات. / Shared data never replaces independent files."
+      },
+      "background": {
+        "type": "color",
+        "color": "var(--bg)"
+      },
+      "animation": "zoom",
+      "transition": null,
+      "nav": null,
+      "notes": "هذه هي الجملة المحورية: مشروع واحد يمكن أن يجمع أدوات متعددة، لكن كل مخرج يظل تحت تحكم المستخدم.",
+      "status": "none"
+    },
+    {
+      "id": "planora-07",
+      "position": 6,
+      "layout": "pillars",
+      "props": {
+        "title": "الاستوديوهات / The studios",
+        "items": [
+          {
+            "title": "Website Studio",
+            "body": "إنشاء الصفحات، المحتوى والمعاينة. / Build pages, content, and previews."
+          },
+          {
+            "title": "Code Studio",
+            "body": "كتابة الملفات البرمجية وتجربة تقنيات الويب. / Write files and work with web technologies."
+          },
+          {
+            "title": "Presentation Studio",
+            "body": "تنظيم الشرائح وتحويل الفكرة إلى قصة واضحة. / Turn the idea into a clear presentation story."
+          }
+        ],
+        "large": true
+      },
+      "background": {
+        "type": "color",
+        "color": "var(--bg)"
+      },
+      "animation": "cascade",
+      "transition": null,
+      "nav": null,
+      "notes": "اذكري أن هذه أمثلة من الرؤية العامة، بينما النموذج الأولي يركّز على إثبات طريقة العمل وليس إكمال كل الاستوديوهات.",
+      "status": "none"
+    },
+    {
+      "id": "planora-08",
+      "position": 7,
+      "layout": "steps",
+      "props": {
+        "kicker": "كيف تعمل؟ / HOW IT WORKS",
+        "title": "من الفكرة إلى المخرج / From idea to output",
+        "items": [
+          {
+            "title": "01  أنشئ مشروعًا / Create a project",
+            "body": "أدخل الاسم، المجال، الجمهور والهدف. / Add the name, field, audience, and goal."
+          },
+          {
+            "title": "02  اختر الاستوديو / Choose a studio",
+            "body": "استخدم استوديو واحدًا أو اربط أكثر من استوديو. / Use one studio or connect several."
+          },
+          {
+            "title": "03  طبّق التغيير بإرادتك / Apply changes intentionally",
+            "body": "تظل الملفات مستقلة، ويقرر المستخدم متى يطبق بيانات Project DNA. / Files stay independent; the user decides when shared data is applied."
+          }
+        ]
+      },
+      "background": {
+        "type": "color",
+        "color": "var(--bg)"
+      },
+      "animation": "cascade",
+      "transition": null,
+      "nav": null,
+      "notes": "استخدمي المثال: تغيير لون المشروع لا يستبدل تصميم الموقع أو العرض تلقائيًا؛ المستخدم يوافق أولًا.",
+      "status": "none"
+    },
+    {
+      "id": "planora-09",
+      "position": 8,
+      "layout": "comparison",
+      "props": {
+        "kicker": "القيمة / THE VALUE",
+        "title": "لماذا Planora؟ / Why Planora?",
+        "cols": [
+          "أدوات منفصلة / Separate tools",
+          "Planora"
+        ],
+        "highlight": 1,
+        "rows": [
+          {
+            "label": "سياق المشروع / Project context",
+            "values": [
+              "يتكرر يدويًا / Repeated manually",
+              "مشترك ومنظم / Shared and organized"
+            ]
+          },
+          {
+            "label": "المخرجات / Outputs",
+            "values": [
+              "موزعة / Scattered",
+              "مجمعة داخل مشروع / Grouped by project"
+            ]
+          },
+          {
+            "label": "التحكم / Control",
+            "values": [
+              "يعتمد على كل أداة / Tool by tool",
+              "قرار المستخدم / User-controlled"
+            ]
+          },
+          {
+            "label": "النطاق / Scope",
+            "values": [
+              "وظيفة واحدة غالبًا / Usually one job",
+              "رحلة رقمية مترابطة / Connected digital journey"
+            ]
+          }
+        ]
+      },
+      "background": {
+        "type": "color",
+        "color": "var(--bg)"
+      },
+      "animation": "cascade",
+      "transition": null,
+      "nav": null,
+      "notes": "كوني دقيقة: Planora ليست أفضل من كل أداة في كل وظيفة؛ القيمة في تنظيم الرحلة وربط السياق.",
+      "status": "none"
+    },
+    {
+      "id": "planora-10",
+      "position": 9,
+      "layout": "cover",
+      "props": {
+        "kicker": "CHAPTER TWO · الفصل الثاني",
+        "title": "ابدئي من فكرة واحدة.\nStart with one idea.",
+        "subtitle": "Planora — مساحة أهدأ لتحويل الأفكار إلى مخرجات حقيقية.\nA calmer workspace for turning ideas into real outputs.",
+        "foot": "Prototype close · Name: Planora · Next: build, test, and expand in phases"
+      },
+      "background": {
+        "type": "gradient",
+        "from": "#E8F1FF",
+        "to": "#F8FBFF",
+        "angle": 160
+      },
+      "animation": "fade",
+      "transition": "fade",
+      "nav": null,
+      "notes": "اختمي بوضوح: النموذج يثبت الفكرة الأساسية، والخطوة التالية هي التطوير المرحلي والاختبار مع مستخدمين حقيقيين.",
+      "status": "none"
+    }
+  ]
+}
