@@ -2295,7 +2295,7 @@ function WebsiteTab({
       if (imageMsg?.source === 'planora-image' && imageMsg.action === 'sample') {
         const target = imageMsg.target;
         if (typeof target !== 'string' || !/^(logo|hero|gallery\.[0-3]|menu\.[0-2]|insert\.[a-z0-9]{1,24})$/i.test(target)) return;
-        const { site: current, update: apply, draft: project } = latest.current;
+        const { site: current, draft: project } = latest.current;
         if (/^insert\./i.test(target)) {
           const pool = trialPool(project);
           const next = (current.insertedImages ?? []).map((image) => {
@@ -2303,24 +2303,24 @@ function WebsiteTab({
             const found = pool.indexOf(image.src);
             return { ...image, src: pool[(found + 1) % pool.length] };
           });
-          apply({ site: { ...current, insertedImages: next } });
+          applyLive({ site: { ...current, insertedImages: next } });
           return;
         }
         if (target === 'hero') {
-          apply({ site: { ...current, heroDataUrl: SAMPLE_HERO } });
+          applyLive({ site: { ...current, heroDataUrl: SAMPLE_HERO } });
         } else if (target.startsWith('gallery.')) {
           const slot = Number(target.split('.')[1]);
           const gallery = [...current.galleryDataUrls];
           const found = GALLERY_SAMPLES.indexOf(gallery[slot] ?? '');
           gallery[slot] = GALLERY_SAMPLES[(found + 1) % GALLERY_SAMPLES.length];
-          apply({ site: { ...current, galleryDataUrls: gallery } });
+          applyLive({ site: { ...current, galleryDataUrls: gallery } });
         } else if (target.startsWith('menu.')) {
           const slot = Number(target.split('.')[1]);
           const menu = Array.from({ length: 3 }, (_, index) => current.menuDataUrls?.[index] ?? null);
           const currentPhoto = menu[slot] ?? MENU_ITEMS[slot]?.image ?? '';
           const found = MENU_SAMPLES.indexOf(currentPhoto);
           menu[slot] = MENU_SAMPLES[(found + 1) % MENU_SAMPLES.length];
-          apply({ site: { ...current, menuDataUrls: menu } });
+          applyLive({ site: { ...current, menuDataUrls: menu } });
         }
         return;
       }
@@ -2332,24 +2332,24 @@ function WebsiteTab({
           onToast(tr('imageLarge', latest.current.lang));
           return;
         }
-        const { site: current, update: apply } = latest.current;
+        const { site: current } = latest.current;
         if (/^insert\./i.test(target)) {
           const next = (current.insertedImages ?? []).map((image) =>
             `insert.${image.id}` === target ? { ...image, src: dataUrl } : image,
           );
-          apply({ site: { ...current, insertedImages: next } });
+          applyLive({ site: { ...current, insertedImages: next } });
         } else if (target === 'logo') {
-          apply({ site: { ...current, logoDataUrl: dataUrl } });
+          applyLive({ site: { ...current, logoDataUrl: dataUrl } });
         } else if (target === 'hero') {
-          apply({ site: { ...current, heroDataUrl: dataUrl } });
+          applyLive({ site: { ...current, heroDataUrl: dataUrl } });
         } else if (target.startsWith('menu.')) {
           const menu = Array.from({ length: 3 }, (_, index) => current.menuDataUrls?.[index] ?? null);
           menu[Number(target.split('.')[1])] = dataUrl;
-          apply({ site: { ...current, menuDataUrls: menu } });
+          applyLive({ site: { ...current, menuDataUrls: menu } });
         } else {
           const gallery = [...current.galleryDataUrls];
           gallery[Number(target.split('.')[1])] = dataUrl;
-          apply({ site: { ...current, galleryDataUrls: gallery } });
+          applyLive({ site: { ...current, galleryDataUrls: gallery } });
         }
         return;
       }
