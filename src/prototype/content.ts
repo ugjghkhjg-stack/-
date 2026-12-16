@@ -5760,8 +5760,30 @@ function stripVisitorLangControl(html: string): string {
 // Export-only hardening: the standalone file must never show scrollbars or
 // scroll arrows under the hero/sections, and the nav needs safe space below it.
 function withExportFixes(css: string): string {
-  const sanitized = css.replace(/overflow(-x)?:\s*scroll/g, 'overflow$1: hidden');
-  return `${sanitized}\n/* Export fixes: no stray scrollbars, safe space under the nav */\n.hero,section,.wrap{max-width:100%;overflow-x:hidden}\n.hero,.poster-media,.hero-media,.tile{overflow:hidden}\n.site-head{margin-bottom:24px}\n`;
+  // Normalize every explicit scroll overflow declaration, including x/y axes.
+  const sanitized = css.replace(
+    /\boverflow(-[xy])?\s*:\s*scroll\b/gi,
+    (_match, axis: string | undefined) => `overflow${axis ?? ''}: hidden`,
+  );
+
+  return `${sanitized}
+
+/* Planora standalone export fixes */
+html, body {
+  max-width: 100%;
+  overflow-x: hidden !important;
+}
+.hero, section, .wrap {
+  max-width: 100%;
+  overflow-x: hidden !important;
+}
+.hero, .poster-media, .hero-media, .tile {
+  overflow: hidden;
+}
+.site-head {
+  margin-bottom: 24px !important;
+}
+`;
 }
 
 function standaloneSiteHtml(project: Project, site: ReturnType<typeof renderSite>): string {

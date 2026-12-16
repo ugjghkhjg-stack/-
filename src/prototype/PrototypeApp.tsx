@@ -71,10 +71,15 @@ function TechStack({ className = '' }: { className?: string }) {
 }
 
 function buildCodeDoc(files: CodeFiles, assets: Record<string, string>): string {
+  const fixExportCss = `
+    html, body { max-width: 100%; overflow-x: hidden; }
+    .site-head { margin-bottom: 24px !important; }
+    .hero, section { overflow-x: hidden !important; }
+  `;
   let doc = files.html;
   doc = /<link[^>]*href=["']style\.css["'][^>]*>/i.test(doc)
-    ? doc.replace(/<link[^>]*href=["']style\.css["'][^>]*>/i, `<style>${files.css}</style>`)
-    : doc.replace(/<\/head>/i, `<style>${files.css}</style></head>`);
+    ? doc.replace(/<link[^>]*href=["']style\.css["'][^>]*>/i, `<style>${files.css}\n${fixExportCss}</style>`)
+    : doc.replace(/<\/head>/i, `<style>${files.css}\n${fixExportCss}</style></head>`);
   doc = /<script[^>]*src=["']script\.js["'][^>]*><\/script>/i.test(doc)
     ? doc.replace(/<script[^>]*src=["']script\.js["'][^>]*><\/script>/i, `<script>${files.js}</script>`)
     : doc.replace(/<\/body>/i, `<script>${files.js}</script></body>`);
@@ -841,6 +846,25 @@ function Workspace({
   const [historySize, setHistorySize] = useState(0);
   const [undoTick, setUndoTick] = useState(0);
   const lastEditRef = useRef<{ key: string; at: number } | null>(null);
+  const undoPageScrollRef = useRef<{ x: number; y: number } | null>(null);
+
+  const rememberHistory = (previous: Project, coalesceKey?: string): void => {
+    const stack = historyRef.current;
+    const now = Date.now();
+    const last = lastEditRef.current;
+    const canCoalesce = Boolean(
+      coalesceKey && last && last.key === coalesceKey &&
+      now - last.at < HISTORY_COALESCE_MS && stack.length > 0,
+    );
+
+    if (!canCoalesce) {
+      stack.push(previous);
+      if (stack.length > HISTORY_LIMIT) stack.splice(0, stack.length - HISTORY_LIMIT);
+    }
+
+    lastEditRef.current = coalesceKey ? { key: coalesceKey, at: now } : null;
+    setHistorySize(stack.length);
+  };
 
   useEffect(() => {
     if (skipFirst.current) {
@@ -859,37 +883,30 @@ function Workspace({
 
   const update = (patch: Partial<Project>, coalesceKey?: string): void => {
     const prev = draftRef.current;
+    const keys = Object.keys(patch) as (keyof Project)[];
+    if (keys.length === 0 || keys.every((key) => patch[key] === prev[key])) return;
+
+    rememberHistory(prev, coalesceKey);
     const next = { ...prev, ...patch };
-    if ((Object.keys(patch) as (keyof Project)[]).every((key) => patch[key] === prev[key])) return;
-    const stack = historyRef.current;
-    const now = Date.now();
-    const last = lastEditRef.current;
-    if (coalesceKey && last && last.key === coalesceKey && now - last.at < HISTORY_COALESCE_MS && stack.length) {
-      lastEditRef.current = { key: coalesceKey, at: now };
-    } else {
-      stack.push(prev);
-      if (stack.length > HISTORY_LIMIT) stack.splice(0, stack.length - HISTORY_LIMIT);
-      setHistorySize(stack.length);
-      lastEditRef.current = coalesceKey ? { key: coalesceKey, at: now } : null;
-    }
     draftRef.current = next;
     setDraft(next);
   };
+
   const replace = (next: Project): void => {
     const prev = draftRef.current;
     if (next === prev) return;
-    const stack = historyRef.current;
-    stack.push(prev);
-    if (stack.length > HISTORY_LIMIT) stack.splice(0, stack.length - HISTORY_LIMIT);
-    setHistorySize(stack.length);
-    lastEditRef.current = null;
+
+    rememberHistory(prev);
     draftRef.current = next;
     setDraft(next);
   };
+
   const undo = useCallback((): boolean => {
     const stack = historyRef.current;
     const previous = stack.pop();
     if (!previous) return false;
+
+    undoPageScrollRef.current = { x: window.scrollX, y: window.scrollY };
     setHistorySize(stack.length);
     lastEditRef.current = null;
     draftRef.current = previous;
@@ -898,13 +915,21 @@ function Workspace({
     return true;
   }, []);
 
+  useLayoutEffect(() => {
+    const saved = undoPageScrollRef.current;
+    if (!saved) return;
+    undoPageScrollRef.current = null;
+    window.scrollTo(saved.x, saved.y);
+  }, [draft]);
+
   useEffect(() => {
     if (tab !== 'website' && tab !== 'overview') return;
     function onUndoKey(event: KeyboardEvent): void {
       if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey) return;
-      if (event.key !== 'z' && event.key !== 'Z') return;
-      if (isTypingTarget(event.target)) return;
-      if (undo()) event.preventDefault();
+      if (event.key.toLowerCase() !== 'z' || isTypingTarget(event.target)) return;
+      if (historyRef.current.length === 0) return;
+      event.preventDefault();
+      undo();
     }
     window.addEventListener('keydown', onUndoKey);
     return () => window.removeEventListener('keydown', onUndoKey);
@@ -929,7 +954,9 @@ function Workspace({
     }
     const entries = exportEntries(draft)
       .map((entry) => {
-        if (entry.text !== undefined) return { name: entry.name, data: textBytes(entry.text) };
+        if (entry.text !== undefined) {
+          return { name: entry.name, data: textBytes(entry.text) };
+        }
         if (entry.dataUrl) {
           const bytes = dataUrlToBytes(entry.dataUrl);
           return bytes ? { name: entry.name, data: bytes } : null;
@@ -1813,6 +1840,8 @@ function WebsiteTab({
         pending.delete(item);
         if (item === preview) break;
       }
+      // The iframe already applied this edit live; do not reuse this scroll snapshot later.
+      pendingPreviewScroll.current = null;
       return;
     }
     pending.clear();
@@ -1914,6 +1943,13 @@ function WebsiteTab({
       if (!frame || event.source !== frame.contentWindow) return;
       const applyLive = (patch: Partial<Project>, coalesceKey?: string): void => {
         const prev = latest.current;
+        pendingPreviewScroll.current = {
+          x: previewScroll.current.x,
+          y: previewScroll.current.y,
+          cardTop: previewCardRef.current?.scrollTop ?? 0,
+          pageX: window.scrollX,
+          pageY: window.scrollY,
+        };
         const nextDraft = { ...prev.draft, ...patch };
         latest.current = { ...prev, draft: nextDraft, site: nextDraft.site };
         try {
