@@ -4343,6 +4343,23 @@ if (burger && drawer) {
       requestAnimationFrame(function () { postPreviewScroll(true); });
       return;
     }
+    if (data.source === 'planora-image-applied' && typeof data.target === 'string' && typeof data.src === 'string') {
+      var appliedTarget = data.target.replace(/[^a-z0-9.]/gi, '');
+      var appliedSrc = data.src;
+      if (appliedSrc.indexOf('data:image/') !== 0 && !/^https?:\\/\\//i.test(appliedSrc)) return;
+      var appliedNodes = document.querySelectorAll('[data-img="' + appliedTarget + '"]');
+      for (var appliedIndex = 0; appliedIndex < appliedNodes.length; appliedIndex += 1) {
+        var appliedEl = appliedNodes[appliedIndex];
+        if (appliedEl.tagName === 'IMG') {
+          appliedEl.setAttribute('src', appliedSrc);
+        } else {
+          appliedEl.style.setProperty('--hero-src', "url('" + appliedSrc + "')");
+          var appliedImg = appliedEl.querySelector('img');
+          if (appliedImg) appliedImg.setAttribute('src', appliedSrc);
+        }
+      }
+      return;
+    }
     if (data.source === 'planora-toolbar-menu') {
       toolbarMenuOpen = data.open === true;
       if (toolbarMenuOpen) hideCtxMenu();

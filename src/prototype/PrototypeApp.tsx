@@ -2298,22 +2298,27 @@ function WebsiteTab({
         const { site: current, draft: project } = latest.current;
         if (/^insert\./i.test(target)) {
           const pool = trialPool(project);
+          let appliedSrc = '';
           const next = (current.insertedImages ?? []).map((image) => {
             if (`insert.${image.id}` !== target) return image;
             const found = pool.indexOf(image.src);
-            return { ...image, src: pool[(found + 1) % pool.length] };
+            appliedSrc = pool[(found + 1) % pool.length];
+            return { ...image, src: appliedSrc };
           });
           applyLive({ site: { ...current, insertedImages: next } });
+          if (appliedSrc) postToFrame({ source: 'planora-image-applied', target, src: appliedSrc });
           return;
         }
         if (target === 'hero') {
           applyLive({ site: { ...current, heroDataUrl: SAMPLE_HERO } });
+          postToFrame({ source: 'planora-image-applied', target, src: SAMPLE_HERO });
         } else if (target.startsWith('gallery.')) {
           const slot = Number(target.split('.')[1]);
           const gallery = [...current.galleryDataUrls];
           const found = GALLERY_SAMPLES.indexOf(gallery[slot] ?? '');
           gallery[slot] = GALLERY_SAMPLES[(found + 1) % GALLERY_SAMPLES.length];
           applyLive({ site: { ...current, galleryDataUrls: gallery } });
+          postToFrame({ source: 'planora-image-applied', target, src: gallery[slot] });
         } else if (target.startsWith('menu.')) {
           const slot = Number(target.split('.')[1]);
           const menu = Array.from({ length: 3 }, (_, index) => current.menuDataUrls?.[index] ?? null);
@@ -2321,6 +2326,7 @@ function WebsiteTab({
           const found = MENU_SAMPLES.indexOf(currentPhoto);
           menu[slot] = MENU_SAMPLES[(found + 1) % MENU_SAMPLES.length];
           applyLive({ site: { ...current, menuDataUrls: menu } });
+          postToFrame({ source: 'planora-image-applied', target, src: menu[slot] });
         }
         return;
       }
@@ -2351,6 +2357,7 @@ function WebsiteTab({
           gallery[Number(target.split('.')[1])] = dataUrl;
           applyLive({ site: { ...current, galleryDataUrls: gallery } });
         }
+        postToFrame({ source: 'planora-image-applied', target, src: dataUrl });
         return;
       }
       const payload = event.data as {
